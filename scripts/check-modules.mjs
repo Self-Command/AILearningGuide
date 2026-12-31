@@ -4,6 +4,9 @@ import path from "node:path";
 import { collectModuleLabels } from "./lib/lab-surfaces.mjs";
 import { parseModuleCheckpoints } from "./lib/search-documents.mjs";
 
+// Runtime twin: src/lib/course-validator/ (used by Course Studio for user courses).
+// equivalence.test.ts proves the two rule sets agree on all built-in modules; keep both in step.
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const modulesRoot = path.join(root, "src", "modules");
 const entries = await readdir(modulesRoot, { withFileTypes: true });
