@@ -57,4 +57,24 @@ describe("bundleJsx", () => {
     const result = await bundleJsx("import x from \"lodash\"; export default () => <p>{x}</p>;");
     expect("error" in result && result.error).toMatch(/lodash/);
   });
+  it("rejects require() of a module outside the allowed set", async () => {
+    const result = await bundleJsx("const x = require(\"lodash\"); export default () => <p>{x}</p>;");
+    expect("error" in result).toBe(true);
+    if ("error" in result) expect(result.error).toMatch(/lodash/);
+  });
+  it("rejects re-exporting from a module outside the allowed set", async () => {
+    const result = await bundleJsx("export { x } from \"lodash\";");
+    expect("error" in result).toBe(true);
+    if ("error" in result) expect(result.error).toMatch(/lodash/);
+  });
+  it("rejects a namespace re-export from a module outside the allowed set", async () => {
+    const result = await bundleJsx("export * from \"lodash\";");
+    expect("error" in result).toBe(true);
+    if ("error" in result) expect(result.error).toMatch(/lodash/);
+  });
+  it("rejects a dynamic import() inside a callback", async () => {
+    const result = await bundleJsx("export default () => <button onClick={() => import(\"lodash\")}>x</button>;");
+    expect("error" in result).toBe(true);
+    if ("error" in result) expect(result.error).toMatch(/lodash/);
+  });
 });
