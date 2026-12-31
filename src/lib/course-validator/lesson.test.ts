@@ -8,7 +8,7 @@ describe("lessonIssues", () => {
   });
 
   it("flags a Simple sentence over 19 words", () => {
-    const long = "This is a sentence that keeps going and going and going and going and going and going and going and going and going and going and going and going and going and stops here.";
+    const long = "This is a sentence that keeps going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and still it does not stop here.";
     const pkg = makePackage();
     pkg.content.simple = pkg.content.simple.replace("## What to notice", `## What to notice\n\n${long}`);
     const issues = lessonIssues(pkg);
@@ -50,6 +50,35 @@ describe("lessonIssues", () => {
     const pkg = makePackage();
     pkg.content.standard = pkg.content.standard.replace('"Alpha"', '"Not a term"');
     expect(lessonIssues(pkg).map((i) => i.code)).toContain("lesson/terms");
+  });
+
+  it("still checks markers and readability when frontmatter is missing", () => {
+    const pkg = makePackage();
+    // Strip frontmatter and both markers from plain, and add an over-long sentence so the
+    // readability rule has something to report: all three rules must still run.
+    const long = "This is a sentence that keeps going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and still it does not stop here.";
+    pkg.content.plain = pkg.content.plain
+      .replace(/^---\n[\s\S]*?\n---\n/, "")
+      .replace(/\*\*Try this:\*\* /g, "")
+      .replace(/\*\*A common mix-up:\*\* /g, "")
+      .replace("## What to notice", `## What to notice\n\n${long}`);
+    const codes = lessonIssues(pkg).map((i) => i.code);
+    expect(codes).toContain("lesson/headings");
+    expect(codes).toContain("lesson/markers");
+    expect(codes).toContain("lesson/readability");
+  });
+
+  it("treats a non-object sections value as not declaring a shape", () => {
+    const pkg = makePackage();
+    for (const mode of ["simple", "plain", "standard"] as const) {
+      pkg.content[mode] = pkg.content[mode]
+        .replace(/^---\n/, '---\nsections: ["a", "b"]\n')
+        .replace("## What it is\n", "");
+    }
+    const issues = lessonIssues(pkg);
+    const headingMessages = issues.filter((i) => i.code === "lesson/headings").map((i) => i.message);
+    expect(headingMessages.some((m) => m === 'missing "What it is" section')).toBe(true);
+    expect(headingMessages.some((m) => m.includes("JSON"))).toBe(false);
   });
 });
 

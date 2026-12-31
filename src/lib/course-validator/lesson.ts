@@ -14,11 +14,9 @@ const REQUIRED_SECTIONS = [
 ];
 const DEFAULT_HEADINGS = ["The big picture", ...REQUIRED_SECTIONS];
 
-/** Curly and straight apostrophes are the same heading to a reader and to the checker. */
-const normalise = (value: string) => value.replace(/’/g, "'").trim();
-
-const headingsOf = (source: string) =>
-  [...source.matchAll(/^## (.+)$/gm)].map((match) => normalise(match[1]));
+/** `##` heading text exactly as the script reads it: trimmed, apostrophes untouched. */
+const rawHeadingsOf = (source: string) =>
+  [...source.matchAll(/^## (.+)$/gm)].map((match) => match[1].trim());
 
 function frontmatterOf(source: string): string | null {
   if (!source.startsWith("---\n")) return null;
@@ -33,15 +31,18 @@ function frontmatterField(frontmatter: string, name: string): string | undefined
 function headingIssues(pkg: CoursePackage, mode: ExplanationMode, frontmatter: string, shapes: Map<ExplanationMode, string>): Issue[] {
   const path = `content/${mode}.mdx`;
   const source = pkg.content[mode];
-  const headings = headingsOf(source);
-  const sectionsSource = frontmatterField(frontmatter, "sections");
+  const rawHeadings = rawHeadingsOf(source);
+  // The script only treats a one-line `{...}` as a declared shape; anything else falls through
+  // to the default seven-heading branch (check-modules.mjs:140).
+  const sectionsField = frontmatterField(frontmatter, "sections");
+  const sectionsSource = sectionsField && /^\{.*\}$/.test(sectionsField) ? sectionsField : undefined;
   const push = (message: string): Issue => ({ code: "lesson/headings", path, message });
 
   if (sectionsSource === undefined) {
     for (const section of REQUIRED_SECTIONS) {
-      if (!headings.includes(normalise(section))) return [push(`missing "${section}" section`)];
+      if (!rawHeadings.includes(section)) return [push(`missing "${section}" section`)];
     }
-    if (headings.join("\n") !== DEFAULT_HEADINGS.map(normalise).join("\n")) {
+    if (rawHeadings.join("\n") !== DEFAULT_HEADINGS.join("\n")) {
       return [push(`sections must be exactly, in order: ${DEFAULT_HEADINGS.join(" / ")}`)];
     }
     return [];
@@ -56,7 +57,8 @@ function headingIssues(pkg: CoursePackage, mode: ExplanationMode, frontmatter: s
   }
   const issues: Issue[] = [];
   const keys = Object.keys(declared);
-  if (headings.join("\n") !== keys.map(normalise).join("\n")) {
+  // Raw text comparison, as the script does (check-modules.mjs:152).
+  if (rawHeadings.join("\n") !== keys.join("\n")) {
     issues.push(push('"##" headings must be exactly, in order, the "sections" keys'));
   }
   const roles = Object.values(declared).map((value) => String(value).split("+"));
@@ -141,6 +143,10 @@ export function lessonIssues(pkg: CoursePackage): Issue[] {
     const frontmatter = frontmatterOf(pkg.content[mode]);
     if (frontmatter === null) {
       issues.push({ code: "lesson/headings", path: `content/${mode}.mdx`, message: "frontmatter is required" });
+      // The script records the missing frontmatter and keeps going (check-modules.mjs:138): the
+      // marker and readability rules read the body, not the frontmatter.
+      issues.push(...markerIssues(pkg, mode));
+      issues.push(...readabilityIssues(pkg, mode));
       continue;
     }
     issues.push(...headingIssues(pkg, mode, frontmatter, shapes));
