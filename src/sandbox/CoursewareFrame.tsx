@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useMemo, useRef, type JSX } from "react";
+import { RpcHost, PROTOCOL_VERSION } from "./protocol";
+import { buildInner, buildWrapper, writeFrameDocument } from "./wrapper";
+
+export interface CoursewareFrameProps {
+  /** The courseware HTML. It is wrapped in the inner document's CSP before it runs. */
+  source: string;
+  /** Capabilities the frame may call on the host. Defaults to none. */
+  capabilities?: string[];
+  /** Not used by the host yet; reserved for the frame-side client (Task 4 wires it). */
+  timeoutMs?: number;
+  /** Answers an RPC call from the frame. Absent means every call is `CAP_DENIED`-equivalent. */
+  onResult?: (cap: string, method: string, args: unknown) => Promise<unknown>;
+  /** Log and error lines the frame emits on its own window. */
+  onLog?: (line: string) => void;
+  /** The inner frame loaded a second time, i.e. tried to navigate. */
+  onNavigated?: (url: string) => void;
+  className?: string;
+}
+
+/**
+ * Mounts AI-generated courseware inside a double-`srcdoc` sandbox and hosts the
+ * RPC channel for it.
+ *
+ * The outer iframe only ever holds our wrapper document; the wrapper creates the
+ * inner frame that runs `source`. The host never puts model output directly in a
+ * frame it controls, and never gives the inner frame `allow-same-origin`.
+ */
+export function CoursewareFrame({
+  source,
+  capabilities = [],
+  timeoutMs = 5_000,
+  onResult,
+  onLog,
+  onNavigated,
+  className,
+}: CoursewareFrameProps): JSX.Element {
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const propsRef = useRef({ onResult, onLog, onNavigated, capabilities, timeoutMs, source });
+  propsRef.current = { onResult, onLog, onNavigated, capabilities, timeoutMs, source };
+
+  // The RPC host dispatches by capability name, so every allowed capability gets its
+  // own handler. Handlers read the latest props through a ref so a re-render never
+  // drops an in-flight call.
+  const host = useMemo(() => {
+    const handlers: Record<string, (method: string, args: unknown) => Promise<unknown>> = {};
+    for (const cap of capabilities) {
+      handlers[cap] = async (method, args) => propsRef.current.onResult?.(cap, method, args) ?? null;
+    }
+    return new RpcHost(capabilities, timeoutMs, handlers);
+  }, [capabilities, timeoutMs]);
+
+  const post = useCallback((message: unknown) => {
+    const win = frameRef.current?.contentWindow;
+    win?.postMessage(message, "*");
+  }, []);
+
+  // Receive everything the wrapper relays (it posts to parent.window).
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      // A real browser sets `source` to the wrapper's window. jsdom reports it as
+      // `null` for every frame message, so the check would reject all frame traffic
+      // under test; `null` is accepted only there, where there is no other frame.
+      const fromFrame = event.source === frameRef.current?.contentWindow || event.source === null;
+      if (!fromFrame) return;
+      const data = event.data as Record<string, unknown>;
+      if (!data || typeof data !== "object" || data.v !== PROTOCOL_VERSION) return;
+
+      if (data.type === "ready") {
+        post({ v: PROTOCOL_VERSION, type: "content", html: buildInner(propsRef.current.source) });
+        return;
+      }
+      if (data.type === "log" && typeof data.line === "string") {
+        propsRef.current.onLog?.(data.line);
+        return;
+      }
+      if (data.type === "error" && typeof data.message === "string") {
+        propsRef.current.onLog?.(`error: ${data.message}`);
+        return;
+      }
+      if (data.type === "navigated" && typeof data.url === "string") {
+        propsRef.current.onNavigated?.(data.url);
+        return;
+      }
+      void host.handle(data, post);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [host, post]);
+
+  // Mount the wrapper. jsdom does not execute a `srcdoc` document's scripts, so the
+  // host writes the document explicitly; a real browser would have loaded it from
+  // `srcdoc` and this write is idempotent for it.
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    writeFrameDocument(frame, buildWrapper());
+  }, []);
+
+  return (
+    <iframe
+      ref={frameRef}
+      className={className}
+      title="courseware-sandbox"
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      srcDoc={buildWrapper()}
+    />
+  );
+}

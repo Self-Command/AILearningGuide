@@ -1,0 +1,148 @@
+import { INNER_CSP, WRAPPER_CSP, withCsp } from "./csp";
+import { PROTOCOL_VERSION } from "./protocol";
+
+/**
+ * The outer document of the double-`srcdoc` sandbox.
+ *
+ * It is ours, not the model's: it creates the inner frame that runs the
+ * courseware, hands it a `MessagePort`, relays everything the inner frame says to
+ * the host, and refuses to let the inner frame navigate anywhere. Its own CSP
+ * (`frame-src 'none'`) blocks a child from loading a second document over itself,
+ * and a second `load` on the inner frame is reported to the host as a navigation
+ * attempt so the host can tear the frame down.
+ *
+ * Every message it posts carries the protocol version; the host drops anything else.
+ */
+
+/**
+ * The wrapper's inline script. It runs inside the outer frame, so it is written as
+ * a string and must not reference anything from this module's scope.
+ */
+const WRAPPER_SCRIPT = String.raw`
+(function () {
+  var inner = null;
+  var loads = 0;
+  var parentPort = null;
+
+  // Everything the wrapper says goes to the host: over the private port once the
+  // host has handed one over, on the bare window until then.
+  function post(message) {
+    if (parentPort) parentPort.postMessage(message);
+    else parent.postMessage(message, "*");
+  }
+
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.v !== 1) return;
+
+    // The host hands over a private port; everything after this rides on it.
+    if (data.type === "handshake:ack" && event.ports && event.ports[0]) {
+      parentPort = event.ports[0];
+      parentPort.addEventListener("message", function (e) { post(e.data); });
+      parentPort.start();
+      return;
+    }
+
+    if (data.type === "content") {
+      if (inner) inner.remove();
+      inner = document.createElement("iframe");
+      inner.setAttribute("sandbox", "allow-scripts");
+      inner.setAttribute("referrerpolicy", "no-referrer");
+      inner.style.width = "100%";
+      inner.style.height = "100%";
+      inner.style.border = "0";
+      inner.addEventListener("load", function () {
+        loads += 1;
+        if (loads === 1) return;
+        var url = "";
+        try { url = String(inner.contentWindow.location.href); } catch (_) { url = "unknown"; }
+        post({ v: 1, type: "navigated", url: url });
+      });
+      document.body.textContent = "";
+      document.body.appendChild(inner);
+      var doc = inner.contentDocument;
+      doc.open();
+      doc.write(data.html);
+      doc.close();
+      return;
+    }
+
+    // Anything the inner frame says to its parent (this window) is relayed to the
+    // host: the courseware's error bridge and the navigation guard both report here.
+    if (event.source !== window && (data.type === "log" || data.type === "error" || data.type === "navigated")) {
+      post(data);
+    }
+  });
+
+  post({ v: 1, type: "ready" });
+})();
+`;
+
+/** The outer document the host mounts. */
+export function buildWrapper(): string {
+  return withCsp(`<script>${WRAPPER_SCRIPT}</script>`, WRAPPER_CSP);
+}
+
+/**
+ * Writes `html` into `frame` as its document. Browsers treat `srcdoc` as a
+ * document load; jsdom does not execute scripts placed there, so the host writes
+ * the document explicitly instead. Either way the inner document is the same.
+ */
+export function writeFrameDocument(frame: HTMLIFrameElement, html: string): void {
+  const doc = frame.contentDocument;
+  if (!doc) return;
+  doc.open();
+  doc.write(html);
+  doc.close();
+}
+
+/**
+ * The inner document's error bridge. It runs before the courseware so an uncaught
+ * error, or a rejected promise the courseware never handled, reaches the host as a
+ * `log` line. Under the inner CSP a network call throws rather than resolving, and
+ * that throw is exactly what must be reported: "blocked" is the host-visible form
+ * of "the sandbox refused this".
+ */
+const ERROR_BRIDGE = String.raw`
+(function () {
+  // Navigation guard, first line: a link click or a scripted href assignment inside the
+  // courseware is reported to the host before it takes effect. The wrapper's own load
+  // counter is the second line and is what jsdom exercises; the href setter below is
+  // a browser-side defence that jsdom's unforgeable location bypasses.
+  function reportNav(url) {
+    try { parent.postMessage({ v: 1, type: "navigated", url: String(url) }, "*"); } catch (_) {}
+  }
+  try {
+    // The window's own location property is non-configurable, but the href property on
+    // Location.prototype is, so a direct assignment can be caught there.
+    var proto = Object.getPrototypeOf(window.location);
+    var href = Object.getOwnPropertyDescriptor(proto, "href");
+    Object.defineProperty(proto, "href", {
+      configurable: true,
+      get: href && href.get ? href.get.bind(window.location) : function () { return "about:blank"; },
+      set: reportNav
+    });
+  } catch (_) { /* some engines refuse; the load counter still covers it */ }
+  document.addEventListener("click", function (event) {
+    var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+    if (link) { event.preventDefault(); reportNav(link.href); }
+  }, true);
+  window.addEventListener("error", function (event) {
+    event.preventDefault();
+    var name = (event.error && event.error.name) || "Error";
+    parent.postMessage({ v: 1, type: "log", line: "blocked:" + name }, "*");
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    event.preventDefault();
+    var reason = event.reason;
+    var name = (reason && reason.name) || "Rejection";
+    parent.postMessage({ v: 1, type: "log", line: "blocked:" + name }, "*");
+  });
+})();
+`;
+
+/** The inner document: the error bridge, then the courseware HTML, under the strict CSP. */
+export function buildInner(html: string): string {
+  return withCsp(`<script>${ERROR_BRIDGE}</script>${html}`, INNER_CSP);
+}
