@@ -16,13 +16,19 @@ import { PROTOCOL_VERSION } from "./protocol";
 
 /**
  * The wrapper's inline script. It runs inside the outer frame, so it is written as
- * a string and must not reference anything from this module's scope.
+ * a string and must not reference anything from this module's scope. Two values are
+ * spliced in by `buildWrapper`: the heartbeat interval, and whether a message whose
+ * `source` is null may be treated as coming from the host (jsdom only).
+ *
+ * No backticks may appear inside this template.
  */
-const WRAPPER_SCRIPT = String.raw`
+function wrapperScript(heartbeatMs: number, allowNullSource: boolean): string {
+  return String.raw`
 (function () {
   var inner = null;
   var loads = 0;
   var parentPort = null;
+  var ALLOW_NULL_SOURCE = ${allowNullSource ? "true" : "false"};
 
   // Everything the wrapper says goes to the host: over the private port once the
   // host has handed one over, on the bare window until then.
@@ -31,20 +37,27 @@ const WRAPPER_SCRIPT = String.raw`
     else parent.postMessage(message, "*");
   }
 
+  // A message is from the host only if the browser says so. jsdom reports the
+  // source of every frame message as null, so under test null is accepted as well;
+  // a real browser never produces null here, so this opens nothing in production.
+  function fromHost(event) {
+    return event.source === parent || (ALLOW_NULL_SOURCE && event.source === null);
+  }
+
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || typeof data !== "object") return;
     if (data.v !== 1) return;
 
     // The host hands over a private port; everything after this rides on it.
-    if (data.type === "handshake:ack" && event.ports && event.ports[0]) {
+    if (data.type === "handshake:ack" && fromHost(event) && event.ports && event.ports[0]) {
       parentPort = event.ports[0];
       parentPort.addEventListener("message", function (e) { post(e.data); });
       parentPort.start();
       return;
     }
 
-    if (data.type === "content") {
+    if (data.type === "content" && fromHost(event)) {
       if (inner) inner.remove();
       inner = document.createElement("iframe");
       inner.setAttribute("sandbox", "allow-scripts");
@@ -70,18 +83,23 @@ const WRAPPER_SCRIPT = String.raw`
 
     // Anything the inner frame says to its parent (this window) is relayed to the
     // host: the courseware's error bridge and the navigation guard both report here.
-    if (event.source !== window && (data.type === "log" || data.type === "error" || data.type === "navigated")) {
+    if (event.source !== window && event.source !== parent && (data.type === "log" || data.type === "error" || data.type === "navigated")) {
       post(data);
     }
   });
 
+  // Liveness: the host rebuilds the frame if these stop arriving, which is how an
+  // infinite loop in the courseware is terminated.
+  setInterval(function () { post({ v: 1, type: "heartbeat" }); }, ${heartbeatMs});
+
   post({ v: 1, type: "ready" });
 })();
 `;
+}
 
 /** The outer document the host mounts. */
-export function buildWrapper(): string {
-  return withCsp(`<script>${WRAPPER_SCRIPT}</script>`, WRAPPER_CSP);
+export function buildWrapper(heartbeatMs = 1_000, allowNullSource = false): string {
+  return withCsp(`<script>${wrapperScript(heartbeatMs, allowNullSource)}</script>`, WRAPPER_CSP);
 }
 
 /**

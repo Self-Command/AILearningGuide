@@ -23,4 +23,18 @@ describe("CoursewareFrame", () => {
     await waitFor(() => expect(onNav).toHaveBeenCalled(), { timeout: 3000 });
     expect(container.querySelector("iframe")).not.toBeNull();
   });
+  it("rebuilds the frame when the heartbeat stops", async () => {
+    vi.useFakeTimers();
+    const onStall = vi.fn();
+    const { container } = render(<CoursewareFrame source="<p>x</p>" heartbeatMs={100} stallMs={350} onStall={onStall} />);
+    const first = container.querySelector("iframe")!;
+    // In jsdom the wrapper really runs (the host writes its document in), so its
+    // heartbeat really arrives. A stalled frame is one that has stopped running its
+    // timers; closing the window does exactly that and nothing else.
+    first.contentWindow!.close();
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(onStall).toHaveBeenCalledTimes(1);
+    expect(container.querySelector("iframe")).not.toBe(first);
+    vi.useRealTimers();
+  });
 });
