@@ -65,19 +65,33 @@ function wrapperScript(heartbeatMs: number, allowNullSource: boolean): string {
       inner.style.width = "100%";
       inner.style.height = "100%";
       inner.style.border = "0";
+      // The loads that mount the courseware are not navigation. A browser loads the
+      // frame's empty initial document and then the srcdoc (two); jsdom loads only the
+      // document written into it (one). A courseware navigation is the load after those.
+      var booting = ALLOW_NULL_SOURCE ? 1 : 2;
       inner.addEventListener("load", function () {
+        if (booting > 0) { booting -= 1; return; }
         loads += 1;
-        if (loads === 1) return;
         var url = "";
         try { url = String(inner.contentWindow.location.href); } catch (_) { url = "unknown"; }
         post({ v: 1, type: "navigated", url: url });
       });
       document.body.textContent = "";
       document.body.appendChild(inner);
-      var doc = inner.contentDocument;
-      doc.open();
-      doc.write(data.html);
-      doc.close();
+      // The browser loads the courseware itself: a sandboxed frame created inside a
+      // srcdoc document can fire its first load while contentDocument is still null
+      // (observed in Chromium), so writing into it is not reliable. Handing it over as
+      // srcdoc lets the browser own the load. jsdom does not load srcdoc, so there the
+      // document is written directly, which is what the unit tests exercise.
+      inner.setAttribute("srcdoc", data.html);
+      // jsdom creates the document at once and never loads srcdoc; under test the
+      // courseware is written into it directly. A browser loads the srcdoc instead.
+      var immediate = inner.contentDocument;
+      if (ALLOW_NULL_SOURCE && immediate) {
+        immediate.open();
+        immediate.write(data.html);
+        immediate.close();
+      }
       return;
     }
 
@@ -149,7 +163,8 @@ const ERROR_BRIDGE = String.raw`
   window.addEventListener("error", function (event) {
     event.preventDefault();
     var name = (event.error && event.error.name) || "Error";
-    parent.postMessage({ v: 1, type: "log", line: "blocked:" + name }, "*");
+    var detail = (event.error && event.error.message) ? String(event.error.message) : "";
+    parent.postMessage({ v: 1, type: "log", line: "blocked:" + name + (detail ? ": " + detail : "") }, "*");
   });
   window.addEventListener("unhandledrejection", function (event) {
     event.preventDefault();

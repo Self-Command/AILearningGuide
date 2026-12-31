@@ -45,8 +45,17 @@ describe("bundleJsx", () => {
   });
   it("compiles JSX with automatic runtime", async () => {
     const result = await bundleJsx("export default () => <p className=\"x\">hi</p>;");
-    expect("code" in result && result.code).toContain("jsx");
     expect("error" in result && result.error).toBeFalsy();
+    // The bundle must be self-contained: React is bundled in, so nothing may be left
+    // as a runtime require() the sandbox frame (which has none) would fail to satisfy.
+    expect("code" in result && result.code).toMatch(/\bfunction\b|\bvar\b/);
+    expect("code" in result && result.code).not.toMatch(/\brequire\s*\(/);
+  });
+  it("bundles React into the output so the frame needs no loader", async () => {
+    const result = await bundleJsx('import { useState } from "react";\nimport { createRoot } from "react-dom/client";\nconst App = () => <p>{useState(0)[0]}</p>;\ncreateRoot(document.body).render(<App />);');
+    expect("error" in result && result.error).toBeFalsy();
+    expect("code" in result && result.code.length).toBeGreaterThan(100_000);
+    expect("code" in result && result.code).not.toMatch(/\brequire\s*\(/);
   });
   it("reports a syntax error with the line", async () => {
     const result = await bundleJsx("export default () => <p>hi");

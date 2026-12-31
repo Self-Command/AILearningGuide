@@ -4,6 +4,19 @@
 // Re-verify this path (and the `.d.ts` beside it) whenever esbuild-wasm is upgraded.
 import * as esbuild from "esbuild-wasm/lib/browser.js";
 import wasmUrl from "esbuild-wasm/esbuild.wasm?url";
+// The React modules a course may use, vendored as source text so the bundle can be
+// self-contained. The sandbox frame has no require and may fetch nothing (its CSP
+// denies all connections), so React cannot be loaded at runtime; bundling it in at
+// compile time is the only way a course gets React without loosening the CSP.
+// These are byte-for-byte copies of the production CJS builds in node_modules (React
+// 19.3.0); `scripts/vendor-react.mjs` refreshes them after a React upgrade. They are
+// copied rather than imported because the react package's exports map does not expose
+// its cjs/ files to subpath imports, and a raw string is what esbuild needs here.
+import reactSource from "./vendor/react.production.js?raw";
+import reactDomClientSource from "./vendor/react-dom-client.production.js?raw";
+import reactJsxRuntimeSource from "./vendor/react-jsx-runtime.production.js?raw";
+import reactDomSource from "./vendor/react-dom.production.js?raw";
+import schedulerSource from "./vendor/scheduler.production.js?raw";
 
 /**
  * Compiles AI-authored JSX in the browser so it can run inside the sandbox frame.
@@ -15,8 +28,47 @@ import wasmUrl from "esbuild-wasm/esbuild.wasm?url";
 const ALLOWED_IMPORTS: ReadonlySet<string> = new Set([
   "react",
   "react/jsx-runtime",
+  "react-dom/client",
   "@app/module-sdk",
 ]);
+
+/**
+ * The vendored sources, keyed by bare specifier. `react-dom` and `scheduler` are here
+ * only because `react-dom/client` requires them; a course may not import them directly
+ * (they are absent from ALLOWED_IMPORTS, which the pre-scan enforces before esbuild runs).
+ */
+const VENDORED: ReadonlyMap<string, string> = new Map([
+  ["react", reactSource],
+  ["react/jsx-runtime", reactJsxRuntimeSource],
+  ["react-dom/client", reactDomClientSource],
+  ["react-dom", reactDomSource],
+  ["scheduler", schedulerSource],
+]);
+
+/**
+ * An esbuild plugin that serves the vendored sources for the React specifiers and reports
+ * anything else as an error, so the bundle is self-contained and cannot reach the network.
+ * The module SDK is not vendored here: it is a workspace module with its own graph, and
+ * resolving it is left to a later task; a course that imports it fails with a clear message.
+ */
+function vendoredPlugin(): esbuild.Plugin {
+  return {
+    name: "vendored-react",
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => {
+        if (VENDORED.has(args.path)) return { path: args.path, namespace: "vendored" };
+        if (args.path === "@app/module-sdk") {
+          return { errors: [{ text: "The module SDK is not yet available inside the sandbox" }] };
+        }
+        return { errors: [{ text: `Import "${args.path}" is not allowed. Only ${[...ALLOWED_IMPORTS].join(", ")} can be imported.` }] };
+      });
+      build.onLoad({ filter: /.*/, namespace: "vendored" }, (args) => ({
+        contents: VENDORED.get(args.path)!,
+        loader: "js",
+      }));
+    },
+  };
+}
 
 /**
  * Every way a module can be referenced, so the allow-list cannot be bypassed by form:
@@ -90,13 +142,23 @@ export async function bundleJsx(
   }
   await initBundler();
   try {
-    const result = await esbuild.transform(source, {
-      loader: "jsx",
-      jsx: "automatic",
+    const result = await esbuild.build({
+      stdin: {
+        contents: source,
+        loader: "jsx",
+        resolveDir: ".",
+      },
+      bundle: true,
       format: "iife",
+      // The automatic runtime imports react/jsx-runtime instead of expecting a global
+      // React; without this esbuild emits React.createElement for a production build.
+      jsx: "automatic",
       target: "es2022",
+      write: false,
+      plugins: [vendoredPlugin()],
+      logLevel: "silent",
     });
-    return { code: result.code };
+    return { code: result.outputFiles[0]?.text ?? "" };
   } catch (error) {
     const failure = error as { errors?: Array<{ text?: string; location?: { line?: number; column?: number } }> };
     const located = (issue: { text?: string; location?: { line?: number; column?: number } }) => {
