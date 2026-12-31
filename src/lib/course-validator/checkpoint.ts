@@ -16,13 +16,16 @@ export function checkpointIssues(pkg: CoursePackage): Issue[] {
     );
   });
 
+  // Per module, `registry.test.ts:144` only forbids the correct option being the longest in
+  // EVERY question. The "no more than half overall" rule is a cross-module aggregate there
+  // (`:151`), so it belongs to the caller that sees every package — see `equivalence.test.ts`.
   const hits = pkg.checkpoint.filter(isAnswerStrictlyLongest).length;
   const total = pkg.checkpoint.length;
-  if (total > 0 && (hits >= total || hits / total > 0.5)) {
+  if (total > 0 && hits >= total) {
     issues.push({
       code: "checkpoint/longest",
       path: pkg.slug,
-      message: `the correct option is the longest in ${hits} of ${total} questions; it must be fewer than half`,
+      message: `the correct option is the longest in all ${total} questions; at least one question must not give it away`,
     });
   }
   return issues;
@@ -52,7 +55,7 @@ function questionIssues(
 }
 
 /** True when the correct option is the unique longest one — the tell `registry.test.ts` caps. */
-function isAnswerStrictlyLongest(question: CourseCheckpoint): boolean {
+export function isAnswerStrictlyLongest(question: CourseCheckpoint): boolean {
   const lengths = question.options.map((option) => option.length);
   const best = Math.max(...lengths);
   return lengths[question.answer] === best && lengths.filter((length) => length === best).length === 1;

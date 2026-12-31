@@ -18,11 +18,20 @@ describe("checkpointIssues", () => {
     expect(issue?.path).toBe("my-lab#question-0");
   });
 
-  it("flags the correct option being longest too often", () => {
+  it("flags the correct option being longest in every question", () => {
     const q = (n: number) => ({ prompt: `q${n}`, options: ["short", "a much longer correct answer than the rest"], answer: 1, explanation: "long enough explanation", objective: n % 3 });
     const issues = checkpointIssues(makePackage({ checkpoint: [q(0), q(1), q(2)] }));
     expect(issues.map((i) => i.code)).toContain("checkpoint/longest");
     expect(issues.filter((i) => i.code === "checkpoint/longest")).toHaveLength(1);
+  });
+
+  it("leaves the cross-module half-share rule to the aggregate gate", () => {
+    // 2 of 3 longest is fine per package (registry.test.ts caps only the all-questions case per
+    // module); the <= 50% share is asserted across every course in equivalence.test.ts.
+    const longest = { prompt: "q", options: ["short", "a much longer correct answer than the rest"], answer: 1, explanation: "long enough explanation", objective: 0 };
+    const plain = { prompt: "q", options: ["short", "mid", "also mid"], answer: 1, explanation: "long enough explanation", objective: 1 };
+    const issues = checkpointIssues(makePackage({ checkpoint: [longest, { ...longest, objective: 2 }, plain] }));
+    expect(issues.map((i) => i.code)).not.toContain("checkpoint/longest");
   });
 
   it("requires at least two distinct options and a real answer index", () => {
