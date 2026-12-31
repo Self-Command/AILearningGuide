@@ -12,8 +12,8 @@ Date of run: 2026-12-31 · Branch: `feat/foundation-sandbox-validator` · Commit
 | Hello JSX renders | Press **Run hello JSX** | Inside the frame: heading "Hello from the sandbox" and a button; clicking the button increments the count. No `bundle-error` block. |
 | fetch blocked | Press **Run network attempt** | Log shows `blocked:…` lines for fetch, XHR and WebSocket and ends with `probe finished`. **No line starting `LEAK:`.** |
 | navigation reported | In the hello case, run `location.href = "https://evil.example/"` from the frame console, or add a link and click it | Log shows `navigated: …`; `navigations` increments by 1; the frame stays mounted (the wrapper rebuilds it). |
-| loop → inner heartbeat stops | Press **Run infinite loop** | `Inner beats` rises a few times, then **freezes** after "inner loop starting". `Wrapper beats` keeps rising. Record the last inner beat count. |
-| loop → stall ≤ 4 s | Same case | **Expected today: NOT triggered.** See "Known finding" below. Record what actually happens. |
+| loop → inner heartbeat stops | Press **Run infinite loop** | `Inner beats` rises a few times, then **freezes** after "inner loop starting". Record the last inner beat count. (Today the wrapper relay drops inner beats, so this counter may read 0 — record it either way; see "Known finding".) |
+| loop → stall ≤ 4 s | Same case | **Platform-dependent.** In Chrome the courseware shares the wrapper's renderer process, so the loop freezes the wrapper's own timers and the watchdog rebuilds the frame every `stallMs` (3 s). In a browser that isolates frames into separate processes the wrapper heartbeat keeps running and the watchdog will NOT fire — record which behaviour you see. Either answer is useful; a crash or a frozen page is the only failure. |
 | ready = 1 per mount | Watch `ready` on a fresh page load, before pressing anything | Exactly 1 for each mounted frame. More than 1 on a fresh load is a finding (the `srcdoc` + explicit-write path is not idempotent). |
 | Background tab 10 min | Run all three cases, switch tabs for 10 minutes, return | At most one `stall: frame rebuilt` per case; no crash; counters resume. |
 
