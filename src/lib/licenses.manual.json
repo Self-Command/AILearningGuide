@@ -31,6 +31,15 @@
       "group": "libraries",
       "usedFor": "Draws smooth curves and areas in charts."
     },
+    "esbuild-wasm": {
+      "displayName": "esbuild-wasm",
+      "group": "runtime",
+      "usedFor": "Compiles AI-authored courseware JSX in the browser before it runs inside the sandbox frame.",
+      "copyright": [
+        "Copyright (c) 2020 Evan Wallace"
+      ],
+      "url": "https://github.com/evanw/esbuild"
+    },
     "lucide-react": {
       "displayName": "Lucide",
       "group": "libraries",

@@ -142,6 +142,27 @@
       "basis": "license field and LICENSE file of the installed package"
     },
     {
+      "id": "npm:esbuild-wasm",
+      "package": "esbuild-wasm",
+      "name": "esbuild-wasm",
+      "version": "0.28.2",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Compiles AI-authored courseware JSX in the browser before it runs inside the sandbox frame.",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2020 Evan Wallace"
+      ],
+      "holder": "Evan Wallace",
+      "url": "https://github.com/evanw/esbuild",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
       "id": "npm:lucide-react",
       "package": "lucide-react",
       "name": "Lucide",
