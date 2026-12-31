@@ -2,7 +2,17 @@
 import { act, fireEvent } from "@testing-library/react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CoursewareFrame } from "./CoursewareFrame";
+import { CoursewareFrame, isFrameMessage } from "./CoursewareFrame";
+
+describe("isFrameMessage", () => {
+  it("rejects a null source outside test mode and accepts it under test", () => {
+    const frameWindow = {} as Window;
+    expect(isFrameMessage(frameWindow, frameWindow, false)).toBe(true);
+    expect(isFrameMessage(null, frameWindow, false)).toBe(false);
+    expect(isFrameMessage({} as Window, frameWindow, false)).toBe(false);
+    expect(isFrameMessage(null, frameWindow, true)).toBe(true);
+  });
+});
 
 describe("CoursewareFrame", () => {
   it("renders an outer iframe with only allow-scripts", () => {

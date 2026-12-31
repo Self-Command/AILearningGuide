@@ -5,6 +5,16 @@ import { buildInner, buildWrapper, writeFrameDocument } from "./wrapper";
 /** jsdom reports the source of every frame message as null; the wrapper accepts null only under test. */
 const TEST_MODE = import.meta.env.MODE === "test";
 
+/**
+ * A real browser always sets `source` to the frame's window, so a message whose
+ * source is anything else did not come from the courseware and is ignored. jsdom
+ * reports `null` for every frame message, so under test — and only under test —
+ * a null source is taken as the frame's.
+ */
+export function isFrameMessage(source: MessageEvent["source"], frameWindow: Window | null | undefined, testMode: boolean): boolean {
+  return source === frameWindow || (testMode && source === null);
+}
+
 export interface CoursewareFrameProps {
   /** The courseware HTML. It is wrapped in the inner document's CSP before it runs. */
   source: string;
@@ -74,10 +84,7 @@ export function CoursewareFrame({
   // Receive everything the wrapper relays (it posts to parent.window).
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      // A real browser sets `source` to the wrapper's window. jsdom reports it as
-      // `null` for every frame message, so the check would reject all frame traffic
-      // under test; `null` is accepted only there, where there is no other frame.
-      const fromFrame = event.source === frameRef.current?.contentWindow || event.source === null;
+      const fromFrame = isFrameMessage(event.source, frameRef.current?.contentWindow, TEST_MODE);
       if (!fromFrame) return;
       const data = event.data as Record<string, unknown>;
       if (!data || typeof data !== "object" || data.v !== PROTOCOL_VERSION) return;

@@ -54,4 +54,19 @@ describe("sandbox rpc", () => {
     expect(replies).toEqual([]);
     vi.useRealTimers();
   });
+  it("mints request ids without crypto.randomUUID on non-secure origins", () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      const posted: unknown[] = [];
+      const client = new RpcClient((m) => posted.push(m), ["x"], 1000);
+      const call = client.call("x", "y", {});
+      const request = posted[0] as { id: string };
+      expect(typeof request.id).toBe("string");
+      expect(request.id.length).toBeGreaterThan(0);
+      client.handle({ v: 1, type: "result", id: request.id, ok: true, value: "done" });
+      return expect(call).resolves.toBe("done");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -74,6 +74,18 @@ function isRpcResponse(message: unknown): message is RpcResponse {
   return false;
 }
 
+/**
+ * Request ids come from `crypto.randomUUID` where it exists. The client also runs
+ * inside the sandboxed frame, which on non-secure origins (http:// dev previews,
+ * file://) has no `randomUUID`; there, a random suffix plus a timestamp keeps ids
+ * unique enough for the lifetime of one frame.
+ */
+function newRequestId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+}
+
 /** The frame side: sends calls, matches replies by id, and times out unanswered ones. */
 export class RpcClient {
   private readonly pending = new Map<string, Pending>();
@@ -88,7 +100,7 @@ export class RpcClient {
     if (!this.allowed.includes(cap)) {
       return Promise.reject({ code: "CAP_DENIED", message: `Capability "${cap}" is not allowed on this client` } satisfies RpcError);
     }
-    const id = crypto.randomUUID();
+    const id = newRequestId();
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
