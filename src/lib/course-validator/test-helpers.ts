@@ -30,8 +30,8 @@ export function makePackage(overrides: Partial<CoursePackage> = {}): CoursePacka
     ],
     stateVersion: 1,
     checkpoint: [
-      { prompt: "What happens when the control rises?", options: ["The output rises", "The output falls", "Nothing changes"], answer: 0, explanation: "The output tracks the control because the lab computes it directly.", objective: 0 },
-      { prompt: "Where does the lab stop matching real models?", options: ["It never does", "It uses a fixed toy dataset", "It runs too fast"], answer: 1, explanation: "The lab reads a small fixed dataset, so it cannot show what larger data does.", objective: 1 },
+      { prompt: "What happens when the control rises?", options: ["The output rises", "The output falls", "Nothing changes at all"], answer: 0, explanation: "The output tracks the control because the lab computes it directly.", objective: 0 },
+      { prompt: "Where does the lab stop matching real models?", options: ["It never stops matching them", "It uses a fixed toy dataset", "It runs too fast"], answer: 1, explanation: "The lab reads a small fixed dataset, so it cannot show what larger data does.", objective: 1 },
       { prompt: "Which control changes the readout most?", options: ["The reset button", "The primary slider", "The theme switch"], answer: 1, explanation: "The primary slider feeds the value the readout prints.", objective: 2 },
     ],
     content,
