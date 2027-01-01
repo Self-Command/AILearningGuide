@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, render } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import * as React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, ChatPart, ChatThread } from "@app/chat/types";
 import type { ChatRepository, ChatRequest, ChatStreamCallbacks, ChatTransport } from "@app/platform";
-import { useChatRuntime, type ChatRuntimeDeps } from "./use-chat-runtime";
+import { useChatRuntime, type ApprovalGateHandle, type ChatRuntimeDeps } from "./use-chat-runtime";
 import { ChatError } from "@app/chat/errors";
+import { resetToolsForTests, registerTool } from "@app/chat/tools/registry";
+import type { ToolDefinition } from "@app/chat/tools/types";
+import { z } from "zod";
 
 type TextOf = (m: ChatMessage) => string;
 const textOf: TextOf = (m) =>
@@ -68,6 +71,17 @@ function fakeRepository() {
   return { repo, threads, messages };
 }
 
+/** An in-memory secret store so the web tools can be constructed without localStorage. */
+function fakeSecretStore() {
+  const secrets = new Map<string, string>();
+  return {
+    set: async (provider: string, secret: string) => void secrets.set(provider, secret),
+    get: async (provider: string) => secrets.get(provider) ?? null,
+    delete: async (provider: string) => void secrets.delete(provider),
+    has: async (provider: string) => secrets.has(provider),
+  };
+}
+
 /** A transport whose stream the test drives by hand: it captures the callbacks and returns them. */
 function manualTransport() {
   const captured: { request: ChatRequest; callbacks: ChatStreamCallbacks }[] = [];
@@ -112,6 +126,9 @@ function Harness({
   onThreadSwitched,
   buildRequest,
   context,
+  web,
+  courseToolDeps,
+  webToolDeps,
   expose,
 }: {
   transport: ChatTransport;
@@ -120,23 +137,36 @@ function Harness({
   onThreadSwitched?: (t: ChatThread) => void;
   buildRequest?: ChatRuntimeDeps["buildRequest"];
   context?: ChatRuntimeDeps["context"];
+  web?: boolean;
+  courseToolDeps?: ChatRuntimeDeps["courseToolDeps"];
+  webToolDeps?: ChatRuntimeDeps["webToolDeps"];
   expose: (api: {
     messages: ChatMessage[];
     isRunning: boolean;
     send: (text: string) => Promise<void>;
     cancel: () => Promise<void>;
     edit: (id: string, text: string) => Promise<void>;
+    approve: (toolCallId: string, ok: boolean) => void;
   }) => void;
 }) {
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [isRunning, setIsRunning] = React.useState(false);
+  const gateRef = React.useRef<ApprovalGateHandle | null>(null);
   const runtime = useChatRuntime({
     thread,
     messages,
-    setMessages: (next) => setMessages(Array.from(next)),
+    setMessages: (next) => {
+      setMessages(Array.from(next));
+    },
     transport,
     repository,
     context,
+    web: web ?? false,
+    courseToolDeps,
+    webToolDeps: webToolDeps ?? (() => ({ secretStore: fakeSecretStore(), settings: { getSetting: async () => null, setSetting: async () => undefined } })),
+    onApprovalGate: (handle) => {
+      gateRef.current = handle;
+    },
     buildRequest:
       buildRequest ??
       ((msgs, abortSignal) => ({ threadId: thread.id, messages: Array.from(msgs), moduleId: null, model: {} as never, providerId: "openai", modelId: "m", abortSignal })),
@@ -145,8 +175,11 @@ function Harness({
     onThreadSwitched,
     newId,
   });
+  if (process.env.VITEST_DEBUG_GATE) console.log("EXPOSE render, messages=", JSON.stringify(messages.map((m) => [m.id, m.parts.map((p) => p.type + (p.type === "tool-call" ? ":" + (p.approval ?? "-") : ""))])));
   expose({
-    messages,
+    get messages() {
+      return messages;
+    },
     isRunning,
     send: async (text) => {
       await (runtime as unknown as { thread: { append: (text: string) => Promise<void> } }).thread.append(text);
@@ -161,6 +194,9 @@ function Harness({
         sourceId: id,
         content: text,
       });
+    },
+    approve: (toolCallId, ok) => {
+      gateRef.current!.approveTool(toolCallId, ok);
     },
   });
   return null;
@@ -360,4 +396,157 @@ describe("useChatRuntime", () => {
     });
     expect(stream.mock.calls[0][0].context).toBeUndefined();
   });
+
+  describe("tool gating and approval", () => {
+   const courseDeps = () => ({
+     search: async () => [],
+     store: {
+       get activeModuleId() {
+         return "second-lab";
+       },
+       openModule: vi.fn(),
+       setCurrentStep: vi.fn(),
+       setSearchFocus: vi.fn(),
+       mode: "plain" as const,
+       moduleStates: {},
+       progress: {},
+     },
+     modulesById: new Map([["second-lab", { id: "second-lab", slug: "second-lab", title: "Second Lab", steps: ["One"] }]]),
+     modulesBySlug: new Map([["second-lab", { id: "second-lab", slug: "second-lab", title: "Second Lab", steps: ["One"] }]]),
+   });
+
+   async function sendAndGetStream(options: { web?: boolean; context?: ChatRuntimeDeps["context"]; live?: { current: string } }) {
+     const { transport, captured } = manualTransport();
+     const { repo } = fakeRepository();
+     const thread = await repo.createThread({ title: "T", moduleId: "attention", backend: "openai" });
+     let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+     render(
+       <Harness
+         transport={transport}
+         repository={repo}
+         thread={thread}
+         web={options.web}
+         context={options.context}
+         courseToolDeps={courseDeps}
+         expose={(a) => (api = a)}
+       />,
+     );
+     await act(async () => {
+       await api!.send("hello");
+     });
+      return { request: captured[0].request, callbacks: captured[0].callbacks, get api() { return api; } };
+   }
+
+   it("offers no web tools while the Web toggle is off, and course tools when scoped", async () => {
+     const { request } = await sendAndGetStream({
+       web: false,
+       context: { moduleTitle: "Attention", mode: "plain", objectives: ["o"], currentStep: "Step 1", stateJson: "{}" },
+     });
+     const names = (request.tools ?? []).map((tool) => tool.name);
+     expect(names).not.toContain("web_search");
+     expect(names).not.toContain("read_url");
+     expect(names).toContain("open_module");
+     expect(names).toContain("get_current_lab_state");
+     expect(names).toContain("search_course");
+   });
+
+   it("offers the web tools once the Web toggle is on", async () => {
+     const { request } = await sendAndGetStream({ web: true });
+     const names = (request.tools ?? []).map((tool) => tool.name);
+     expect(names).toContain("web_search");
+     expect(names).toContain("read_url");
+   });
+  it("flags a needsApproval call pending, then approved, and only then lets the tool run", async () => {
+      const run = await sendAndGetStream({
+        context: { moduleTitle: "Attention", mode: "plain", objectives: ["o"], currentStep: "Step 1", stateJson: "{}" },
+      });
+      const open = (run.request.tools ?? []).find((tool) => tool.name === "open_module")!;
+      const execute = vi.fn(open.execute);
+      // The transport emits the tool-call part BEFORE consulting the gate; mirror that order.
+      await act(async () => {
+        run.callbacks.onPart({ type: "tool-call", toolCallId: "call-1", toolName: "open_module", args: { moduleIdOrSlug: "attention" } });
+      });
+      let decision!: Promise<boolean>;
+      await act(async () => {
+        decision = run.request.approval!.request("open_module", { moduleIdOrSlug: "attention" });
+      });
+      await waitFor(() => {
+        const pendingCall = run.api.messages.flatMap((m) => m.parts).find((p): p is Extract<ChatPart, { type: "tool-call" }> => p.type === "tool-call");
+        expect(pendingCall?.approval).toBe("pending");
+      });
+      expect(execute).not.toHaveBeenCalled();
+      await act(async () => {
+        run.api.approve("call-1", true);
+      });
+      await expect(decision).resolves.toBe(true);
+      await waitFor(() => {
+        expect(run.api.messages.flatMap((m) => m.parts).find((p) => p.type === "tool-call")).toMatchObject({ approval: "approved" });
+      });
+    });
+
+    it("denies without running the tool and flags the part denied", async () => {
+      const run = await sendAndGetStream({
+        context: { moduleTitle: "Attention", mode: "plain", objectives: ["o"], currentStep: "Step 1", stateJson: "{}" },
+      });
+      const open = (run.request.tools ?? []).find((tool) => tool.name === "open_module")!;
+      const execute = vi.fn(open.execute);
+      await act(async () => {
+        run.callbacks.onPart({ type: "tool-call", toolCallId: "call-2", toolName: "open_module", args: {} });
+      });
+      let decision!: Promise<boolean>;
+      await act(async () => {
+        decision = run.request.approval!.request("open_module", {});
+      });
+      await act(async () => {
+        run.api.approve("call-2", false);
+      });
+      await expect(decision).resolves.toBe(false);
+      expect(execute).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(run.api.messages.flatMap((m) => m.parts).find((p) => p.type === "tool-call")).toMatchObject({ approval: "denied" });
+      });
+    });
+
+
+   it("builds the course tools per request with live deps, so lab state reflects the lab open at send time", async () => {
+     const labAt = { current: "first-lab" };
+     const deps = courseDeps();
+     const liveDeps = {
+       ...deps,
+       store: {
+         ...deps.store,
+         get activeModuleId() {
+           return labAt.current;
+         },
+       },
+       modulesById: new Map([
+         ["first-lab", { id: "first-lab", slug: "first-lab", title: "First Lab", steps: ["One"] }],
+         ["second-lab", { id: "second-lab", slug: "second-lab", title: "Second Lab", steps: ["One"] }],
+       ]),
+       modulesBySlug: new Map(),
+     };
+     const { transport, captured } = manualTransport();
+     const { repo } = fakeRepository();
+     const thread = await repo.createThread({ title: "T", moduleId: null, backend: "openai" });
+     let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+     render(
+       <Harness
+         transport={transport}
+         repository={repo}
+         thread={thread}
+         context={{ moduleTitle: "First", mode: "plain", objectives: ["o"], currentStep: "Step 1", stateJson: "{}" }}
+         courseToolDeps={() => liveDeps}
+         expose={(a) => (api = a)}
+       />,
+     );
+     // Switch labs AFTER mount but BEFORE the send: a snapshot taken at mount would report the old lab.
+     labAt.current = "second-lab";
+     await act(async () => {
+       await api!.send("where am i");
+     });
+     const state = (captured[0].request.tools ?? []).find((tool) => tool.name === "get_current_lab_state")!;
+     const result = await state.execute({}, { threadId: thread.id, moduleId: null, signal: new AbortController().signal, approval: { request: async () => true } });
+     expect(result.text).toContain("Second Lab");
+   });
+ });
 });

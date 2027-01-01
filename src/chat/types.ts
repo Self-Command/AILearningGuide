@@ -62,7 +62,14 @@ export interface ModelInfo {
 export type ChatPart =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
-  | { type: "tool-call"; toolCallId: string; toolName: string; args: unknown }
+  | {
+      type: "tool-call";
+      toolCallId: string;
+      toolName: string;
+      args: unknown;
+      /** Set by the runtime's approval gate; absent on calls that never needed approval. */
+      approval?: "pending" | "approved" | "denied";
+    }
   | { type: "tool-result"; toolCallId: string; result: unknown; isError?: boolean }
   | { type: "source"; url: string; title?: string }
   | { type: "file"; name: string; mime: string; size: number };

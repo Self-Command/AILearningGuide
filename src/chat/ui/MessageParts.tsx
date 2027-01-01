@@ -10,6 +10,8 @@ export interface MessagePartsProps {
   role: ChatRole;
   /** Desktop hands this to the opener plugin; Web leaves it undefined and lets the anchor navigate. */
   onOpen?: (url: string) => void;
+  /** Resolves a pending tool approval; absent for user messages and read-only renders. */
+  onApprove?: (toolCallId: string, ok: boolean) => void;
 }
 
 function FileChip({ part }: { part: Extract<ChatPart, { type: "file" }> }) {
@@ -30,7 +32,7 @@ function partKey(part: ChatPart, index: number) {
  * The body of one message, part by part. Kept free of assistant-ui imports so it can be rendered
  * in plain jsdom; the thread view composes it inside assistant-ui's message primitives.
  */
-export function MessageParts({ parts, role, onOpen }: MessagePartsProps) {
+export function MessageParts({ parts, role, onOpen, onApprove }: MessagePartsProps) {
   return (
     <div className={`chat-parts chat-parts--${role}`}>
       {parts.map((part, index) => {
@@ -52,7 +54,7 @@ export function MessageParts({ parts, role, onOpen }: MessagePartsProps) {
           case "tool-result":
             return (
               <div className="chat-part chat-part--tool" key={partKey(part, index)}>
-                <ToolCallCard part={part} />
+                <ToolCallCard part={part} onApprove={onApprove} />
               </div>
             );
           case "source":

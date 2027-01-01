@@ -25,6 +25,9 @@ interface ChatState {
   loading: boolean;
   /** "Imported N earlier conversations" once after a legacy migration found rows; null otherwise. */
   chatMigrationNotice: string | null;
+  /** Whether `web_search`/`read_url` are offered to the model. Session-only (not persisted): the
+ *  composer's Web toggle flips it. Off by default so a chat never touches the network unasked. */
+  webSearch: boolean;
   setScoped: (moduleId: string | null) => void;
   openThread: (id: string) => void;
   /** Creates a thread for the scoped lab (or a general one) and makes it active. */
@@ -35,6 +38,7 @@ interface ChatState {
   loadMessages: (threadId: string) => Promise<void>;
   setMessages: (messages: ChatMessage[]) => void;
   dismissMigrationNotice: () => void;
+  setWebSearch: (enabled: boolean) => void;
 }
 
 let repositoryOverride: ChatRepository | null = null;
@@ -56,6 +60,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   messages: [],
   loading: false,
   chatMigrationNotice: null,
+  webSearch: false,
 
   setScoped: (scopedModuleId) => set({ scopedModuleId }),
 
@@ -128,4 +133,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   setMessages: (messages) => set({ messages }),
 
   dismissMigrationNotice: () => set({ chatMigrationNotice: null }),
+
+  setWebSearch: (webSearch) => set({ webSearch }),
 }));

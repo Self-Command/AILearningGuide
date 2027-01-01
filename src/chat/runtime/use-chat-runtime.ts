@@ -1,10 +1,15 @@
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { AppendMessage, AssistantRuntime, ExternalStoreAdapter } from "@assistant-ui/react";
 import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
 import { useExternalStoreRuntime } from "@assistant-ui/react";
 import type { ChatMessage, ChatPart, ChatThread } from "@app/chat/types";
 import { ChatError } from "@app/chat/errors";
-import type { ChatRepository, ChatRequest, ChatStreamHandle, ChatTransport } from "@app/platform";
+import type { ChatRepository, ChatRequest, ChatStreamHandle, ChatTransport, SecretStore, SettingsSync } from "@app/platform";
+import type { ApprovalGate, ToolDefinition } from "@app/chat/tools/types";
+import { toolIsSelected } from "@app/chat/tools/registry";
+import { createCourseTools, type CourseToolDeps } from "@app/chat/tools/course";
+import { createWebSearchTool } from "@app/chat/tools/web-search";
+import { createReadUrlTool } from "@app/chat/tools/read-url";
 import { toThreadMessageLike } from "./convert-message";
 
 export type ChatContext = NonNullable<ChatRequest["context"]>;
@@ -17,6 +22,19 @@ export interface ChatRuntimeDeps {
   transport: ChatTransport;
   repository: ChatRepository;
   context?: ChatContext;
+  /** Whether `web_search`/`read_url` are offered this run. The composer's Web toggle owns it. */
+  web?: boolean;
+  /** Resolves `needsApproval` tools. The host builds it with `useApprovalGate`. */
+  approval?: ApprovalGate;
+  /** Receives the runtime's own approval handle (gate + `approveTool`) so the thread view can wire
+   *  the tool cards' Approve/Deny buttons. */
+  onApprovalGate?: (handle: ApprovalGateHandle) => void;
+  /** Live accessor for the course tools' deps, called per request so `get_current_lab_state`
+   *  reports the lab open at send time rather than the one open at mount. */
+  courseToolDeps?: () => CourseToolDeps;
+  /** Live accessor for the web tools' deps (secret store + settings). The host supplies the
+   *  platform's instances; the runtime itself imports nothing from the platform layer. */
+  webToolDeps?: () => { secretStore: SecretStore; settings: Pick<SettingsSync, "getSetting"> };
   /** Builds the request for a run; owns the model and slot lookup so the runtime stays provider-free.
    *  May be async: resolving the configured model can require storage reads. */
   buildRequest: (
@@ -41,6 +59,94 @@ interface RunState {
   /** Parts streamed so far for the current run, keyed by the streaming message id. Survives the
    *  window where React has not yet committed the placeholder and `deps.messages` cannot see it. */
   streamed: ChatPart[];
+  /** The most recent tool-call part id per tool name, so an approval request (which carries only
+   *  the name) can be matched to the part the transport already emitted for it. */
+  lastToolCallId: Map<string, string>;
+}
+
+/**
+ * The tools one run may use, built per request so every dependency is read live: the course
+ * tools' store (so lab state is the lab open at send time) and the composer's Web toggle.
+ * Instances are gated by name with the registry's rule but are not registered globally.
+ */
+function buildTools(deps: ChatRuntimeDeps): ToolDefinition[] {
+  const selection = { web: Boolean(deps.web), scoped: Boolean(deps.context) };
+  const built: ToolDefinition[] = [];
+  if (deps.webToolDeps) {
+    const web = deps.webToolDeps();
+    built.push(createWebSearchTool(web), createReadUrlTool(web));
+  }
+  if (deps.courseToolDeps) built.push(...createCourseTools(deps.courseToolDeps()));
+  return built.filter((tool) => toolIsSelected(tool.name, selection));
+}
+
+/** The host-facing half of the approval gate: `approveTool` resolves a pending request by part id. */
+export interface ApprovalGateHandle {
+  gate: ApprovalGate;
+  approveTool: (toolCallId: string, ok: boolean) => void;
+}
+
+/**
+ * The runtime's approval gate. `request` is what the transport calls before running a
+ * `needsApproval` tool; it flags the matching tool-call part `pending` and waits. The thread view
+ * hands `approveTool` to the tool cards' Approve/Deny buttons. State lives in a ref plus a tiny
+ * `useState` counter so a pending part re-renders without the gate being rebuilt.
+ */
+export function useApprovalGate(
+  readDeps: () => { messages: ChatMessage[]; setMessages: (next: readonly ChatMessage[]) => void },
+  lastToolCallId: Map<string, string>,
+): ApprovalGateHandle {
+  const pending = useRef(new Map<string, { resolve: (ok: boolean) => void; toolCallId: string }>());
+  const [, bump] = useState(0);
+
+  const markPart = useCallback(
+    (toolCallId: string, approval: "pending" | "approved" | "denied") => {
+      const deps = readDeps();
+      deps.setMessages(
+        deps.messages.map((message) =>
+          message.parts.some((part) => part.type === "tool-call" && part.toolCallId === toolCallId)
+            ? {
+                ...message,
+                parts: message.parts.map((part) =>
+                  part.type === "tool-call" && part.toolCallId === toolCallId ? { ...part, approval } : part,
+                ),
+              }
+            : message,
+        ),
+      );
+      bump((n) => n + 1);
+    },
+    [readDeps],
+  );
+
+  const gate: ApprovalGate = useMemo(
+    () => ({
+      request: async (toolName) => {
+        const toolCallId = lastToolCallId.get(toolName);
+        // A tool-call part for this name has not arrived (or arrived without an id): nothing to
+        // flag, and no way for the user to answer — deny rather than hang the run.
+        if (!toolCallId) return false;
+        markPart(toolCallId, "pending");
+        return new Promise<boolean>((resolve) => {
+          pending.current.set(toolCallId, { resolve, toolCallId });
+        });
+      },
+    }),
+    [lastToolCallId, markPart],
+  );
+
+  const approveTool = useCallback(
+    (toolCallId: string, ok: boolean) => {
+      const entry = pending.current.get(toolCallId);
+      if (!entry) return;
+      pending.current.delete(toolCallId);
+      markPart(toolCallId, ok ? "approved" : "denied");
+      entry.resolve(ok);
+    },
+    [markPart],
+  );
+
+  return useMemo(() => ({ gate, approveTool }), [gate, approveTool]);
 }
 
 const defaultNewId = () =>
@@ -91,6 +197,7 @@ async function startRun(
   deps.setIsRunning(true);
   const base = [...requestMessages, streaming];
   state.streamed = [];
+  state.lastToolCallId.clear();
   deps.setMessages(base);
 
   const patch = (change: (message: ChatMessage) => ChatMessage) =>
@@ -118,15 +225,20 @@ async function startRun(
     deps.setIsRunning(false);
     return;
   }
+  // Tools are built per run so every dependency is read live (the course tools' store, the web
+  // toggle) rather than captured when the thread view mounted.
+  const tools = buildTools(deps);
   const handle = deps.transport.stream(
     // The scoped lab context is the runtime's to attach: ThreadView builds it, the transport
     // reads it off the request, and nothing else sits between the two.
-    { ...request, threadId: thread.id, abortSignal: controller.signal, context: deps.context },
+    { ...request, threadId: thread.id, abortSignal: controller.signal, context: deps.context, tools, approval: deps.approval },
     {
       onPart: (part) => {
-        if (part.type !== "text" && part.type !== "reasoning") return;
+        if (part.type === "tool-call") state.lastToolCallId.set(part.toolName, part.toolCallId);
         // Accumulate in the run, not in the (possibly not-yet-committed) React snapshot, so two
-        // deltas arriving before a commit both survive.
+        // deltas arriving before a commit both survive. Tool calls and results are streamed too,
+        // so the cards (and the approval gate's pending flag) can find them by id.
+        if (part.type !== "text" && part.type !== "reasoning" && part.type !== "tool-call" && part.type !== "tool-result") return;
         state.streamed = [...state.streamed, part];
         patch((message) => ({ ...message, parts: [...state.streamed] }));
       },
@@ -251,8 +363,11 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
 
 /** assistant-ui runtime over the host's `ChatMessage[]`; the host owns the arrays, this owns the run. */
 export function useChatRuntime(deps: ChatRuntimeDeps): AssistantRuntime {
-  const state = useRef<RunState>({ handle: null, deps, streamed: [] });
-  state.current.deps = deps;
+  const state = useRef<RunState>({ handle: null, deps, streamed: [], lastToolCallId: new Map() });
+  const approval = useApprovalGate(() => state.current.deps, state.current.lastToolCallId);
+  // The host may pass its own gate; otherwise the runtime's gate is the one the transport sees.
+  state.current.deps = { ...deps, approval: deps.approval ?? approval.gate };
+  deps.onApprovalGate?.(approval);
   const adapter = useMemo(() => buildChatAdapter(state.current), []);
   return useExternalStoreRuntime<ChatMessage>(adapter);
 }

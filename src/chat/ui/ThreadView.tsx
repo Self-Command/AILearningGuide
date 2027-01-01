@@ -5,12 +5,13 @@ import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import type { ChatMessage, ChatThread } from "@app/chat/types";
 import { ChatError } from "@app/chat/errors";
 import { useChatRuntime, type ChatContext } from "@app/chat/runtime/use-chat-runtime";
+import type { ApprovalGateHandle } from "@app/chat/runtime/use-chat-runtime";
 import { buildModel } from "@app/chat/providers/registry";
 import { presetById } from "@app/chat/providers/presets";
-import { isDesktop, chatRepository, chatTransport, localRuntime, providerConfigStore, secretStore, windowChrome } from "@app/platform";
+import { isDesktop, chatRepository, chatTransport, localRuntime, providerConfigStore, secretStore, settingsSync, windowChrome } from "@app/platform";
 import { useAppStore } from "@app/store/app-store";
 import { useChatStore } from "@app/store/chat-store";
-import { modulesById } from "@app/modules/registry";
+import { modules, modulesById, modulesBySlug } from "@app/modules/registry";
 import { Composer } from "./Composer";
 import { MessageParts } from "./MessageParts";
 import "./threads.css";
@@ -107,8 +108,16 @@ export function platformSpeechAdapter(): SpeechSynthesisAdapter {
   };
 }
 
-function MessageBody({ message, onOpen }: { message: ChatMessage; onOpen: (url: string) => void }) {
-  return <MessageParts parts={message.parts} role={message.role} onOpen={onOpen} />;
+function MessageBody({
+  message,
+  onOpen,
+  onApprove,
+}: {
+  message: ChatMessage;
+  onOpen: (url: string) => void;
+  onApprove?: (toolCallId: string, ok: boolean) => void;
+}) {
+  return <MessageParts parts={message.parts} role={message.role} onOpen={onOpen} onApprove={onApprove} />;
 }
 
 /**
@@ -120,9 +129,38 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
   const setMessages = useChatStore((state) => state.setMessages);
   const openThread = useChatStore((state) => state.openThread);
   const scopedModuleId = useChatStore((state) => state.scopedModuleId);
+  const webSearch = useChatStore((state) => state.webSearch);
   const [running, setRunning] = useState(false);
   const context = useMemo(() => buildContext(scopedModuleId), [scopedModuleId]);
+  const [approval, setApproval] = useState<ApprovalGateHandle | null>(null);
   const open = (url: string) => void windowChrome().openExternal(url);
+
+  // The course tools read the store live, per request, so lab state is the lab open at send time.
+  const courseToolDeps = () => {
+    const app = useAppStore.getState();
+    return {
+      search: (query: string, limit: number) => localRuntime().searchContent(query, limit),
+      store: {
+        openModule: (id: string) => app.openModule(id),
+        setCurrentStep: (id: string, step: number) => app.setCurrentStep(id, step),
+        setSearchFocus: (focus: Parameters<typeof app.setSearchFocus>[0]) => app.setSearchFocus(focus),
+        get activeModuleId() {
+          return useAppStore.getState().activeModuleId;
+        },
+        get mode() {
+          return useAppStore.getState().mode;
+        },
+        get moduleStates() {
+          return useAppStore.getState().moduleStates;
+        },
+        get progress() {
+          return useAppStore.getState().progress;
+        },
+      },
+      modulesById: new Map(modules.map((module) => [module.id, module])),
+      modulesBySlug,
+    };
+  };
 
   const runtime = useChatRuntime({
     thread,
@@ -131,6 +169,10 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
     transport: chatTransport(),
     repository: chatRepository(),
     context,
+    web: webSearch,
+    onApprovalGate: setApproval,
+    courseToolDeps,
+    webToolDeps: () => ({ secretStore: secretStore(), settings: settingsSync() }),
     buildRequest: (next) => buildRequestFor(next),
     isRunning: running,
     setIsRunning: setRunning,
@@ -165,7 +207,7 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
               return (
                 <MessagePrimitive.Root className={`chat-message chat-message--${ours.role}`}>
                   <span className="chat-message__who">{isAssistant ? "Guide" : "You"}</span>
-                  <MessageBody message={ours} onOpen={open} />
+                  <MessageBody message={ours} onOpen={open} onApprove={approval?.approveTool} />
                   {isAssistant && ours.status !== "streaming" && (
                     <ActionBarPrimitive.Root className="chat-message__actions">
                       <ActionBarPrimitive.Copy />

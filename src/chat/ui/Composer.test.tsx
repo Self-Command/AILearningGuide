@@ -109,4 +109,19 @@ describe("Composer", () => {
     expect(screen.getByRole("button", { name: /stop/i })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^send$/i })).toBeNull();
   });
+
+  it("has a Web toggle that is off by default and flips the store flag", async () => {
+    useChatStore.setState({ webSearch: false });
+    const { deps } = harness({});
+    render(
+      <Harness deps={deps}>
+        <Composer />
+      </Harness>,
+    );
+    const toggle = screen.getByRole("button", { name: /web search/i });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(useChatStore.getState().webSearch).toBe(true));
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
 });

@@ -19,11 +19,15 @@ export function registerTool(def: ToolDefinition): void {
 
 /** The registered tools the model may use for this message, in registration order. */
 export function toolsFor(selection: ToolSelection): ToolDefinition[] {
-  return [...registry.values()].filter((tool) => {
-    if (requiresWeb.has(tool.name)) return selection.web;
-    if (requiresScope.has(tool.name)) return selection.scoped;
-    return true;
-  });
+  return [...registry.values()].filter((tool) => toolIsSelected(tool.name, selection));
+}
+
+/** Whether one tool name is offered under this selection. Exported so a caller that builds tool
+ *  instances per request (the runtime) applies the same gating as the registry without registering them. */
+export function toolIsSelected(name: string, selection: ToolSelection): boolean {
+  if (requiresWeb.has(name)) return selection.web;
+  if (requiresScope.has(name)) return selection.scoped;
+  return true;
 }
 
 /** Test-only: empties the registry so one test's registrations do not leak into the next. */

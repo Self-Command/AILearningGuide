@@ -15,10 +15,33 @@ function pretty(value: unknown): string {
  * A tool call or its result, as a pure card. The parent decides how the two halves are paired
  * (by `toolCallId`); this component only renders what it is given.
  */
-export function ToolCallCard({ part }: { part: ToolPart }) {
+export interface ToolCallCardProps {
+  part: ToolPart;
+  /** Resolves a pending approval for this call; the thread view wires it to the runtime's gate. */
+  onApprove?: (toolCallId: string, ok: boolean) => void;
+}
+
+export function ToolCallCard({ part, onApprove }: ToolCallCardProps) {
   const isCall = part.type === "tool-call";
-  const status = isCall ? "running" : part.isError ? "error" : "done";
-  const label = isCall ? "Running" : part.isError ? "Error" : "Done";
+  const approval = isCall ? part.approval : undefined;
+  const status = isCall
+    ? approval === "pending"
+      ? "pending"
+      : approval === "denied"
+        ? "denied"
+        : "running"
+    : part.isError
+      ? "error"
+      : "done";
+  const label = isCall
+    ? approval === "pending"
+      ? "Waiting for approval"
+      : approval === "denied"
+        ? "Denied"
+        : "Running"
+    : part.isError
+      ? "Error"
+      : "Done";
   const name = isCall ? part.toolName : "Result";
   return (
     <section className={`chat-tool chat-tool--${status}`} aria-label={`Tool ${name}: ${label}`}>
@@ -27,6 +50,16 @@ export function ToolCallCard({ part }: { part: ToolPart }) {
         <span className="chat-tool__status" data-status={status}>
           {label}
         </span>
+        {isCall && approval === "pending" && (
+          <span className="chat-tool__approval">
+            <button type="button" className="chat-tool__approve" onClick={() => onApprove?.(part.toolCallId, true)}>
+              Approve
+            </button>
+            <button type="button" className="chat-tool__deny" onClick={() => onApprove?.(part.toolCallId, false)}>
+              Deny
+            </button>
+          </span>
+        )}
       </header>
       {isCall ? (
         <details className="chat-tool__args">

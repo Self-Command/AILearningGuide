@@ -1,6 +1,7 @@
-import { SendHorizontal, Square } from "lucide-react";
+import { Globe, SendHorizontal, Square } from "lucide-react";
 import { ComposerPrimitive } from "@assistant-ui/react";
 import { useThreadIsRunning } from "@assistant-ui/core/react";
+import { useChatStore } from "@app/store/chat-store";
 import "./threads.css";
 
 export interface ComposerProps {
@@ -11,6 +12,8 @@ export interface ComposerProps {
 /** The message composer: Enter sends, Shift+Enter inserts a newline, Stop replaces Send while running. */
 export function Composer({ picker }: ComposerProps = {}) {
   const running = useThreadIsRunning();
+  const webSearch = useChatStore((state) => state.webSearch);
+  const setWebSearch = useChatStore((state) => state.setWebSearch);
 
   return (
     <div className="chat-composer">
@@ -22,6 +25,17 @@ export function Composer({ picker }: ComposerProps = {}) {
           rows={1}
           submitMode="enter"
         />
+        {/* Off by default: a chat must not reach the network unless the learner asks for it. */}
+        <button
+          type="button"
+          className={`chat-composer__web${webSearch ? " is-on" : ""}`}
+          aria-pressed={webSearch}
+          aria-label="Web search"
+          title={webSearch ? "Web search on: the guide may search and read pages" : "Web search off"}
+          onClick={() => setWebSearch(!webSearch)}
+        >
+          <Globe />
+        </button>
         {running ? (
           <ComposerPrimitive.Cancel className="chat-composer__stop" aria-label="Stop">
             <Square />
