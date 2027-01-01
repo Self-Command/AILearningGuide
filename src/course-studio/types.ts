@@ -62,3 +62,21 @@ export interface StudioState {
   /** Confirmation point B: the learner approved the full, validated preview before install. */
   confirmedB: boolean;
 }
+
+/**
+ * Problems only the studio can see. The validator's `IssueCode` is closed and covers authored
+ * courses only; a prerequisite that matches no lab, a slug already taken, or a reference that
+ * failed verification are pipeline concerns, so they carry a `studio/` code and never reach
+ * `validateCourse`.
+ */
+export type StudioIssueCode = "studio/outline" | "studio/prerequisite" | "studio/slug" | "studio/reference";
+
+export interface StudioIssue {
+  code: StudioIssueCode;
+  /** Where the problem is: the outline field, the reference index, or the slug. */
+  path: string;
+  message: string;
+}
+
+/** A step's outcome: the data it produced, or the issues that parked it. */
+export type StepResult<T> = { ok: true; data: T } | { ok: false; issues: Array<Issue | StudioIssue> };
