@@ -28,6 +28,9 @@ interface ChatState {
   /** Whether `web_search`/`read_url` are offered to the model. Session-only (not persisted): the
  *  composer's Web toggle flips it. Off by default so a chat never touches the network unasked. */
   webSearch: boolean;
+  /** Which surface the panel shows. Lives here, not in the panel, so the sidebar's "New course"
+   *  affordance can open the studio from outside the panel. Session-only. */
+  panelTab: "chat" | "studio";
   setScoped: (moduleId: string | null) => void;
   openThread: (id: string) => void;
   /** Creates a thread for the scoped lab (or a general one) and makes it active. */
@@ -39,6 +42,7 @@ interface ChatState {
   setMessages: (messages: ChatMessage[]) => void;
   dismissMigrationNotice: () => void;
   setWebSearch: (enabled: boolean) => void;
+  setPanelTab: (tab: "chat" | "studio") => void;
 }
 
 let repositoryOverride: ChatRepository | null = null;
@@ -61,6 +65,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   loading: false,
   chatMigrationNotice: null,
   webSearch: false,
+  panelTab: "chat",
 
   setScoped: (scopedModuleId) => set({ scopedModuleId }),
 
@@ -135,4 +140,5 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   dismissMigrationNotice: () => set({ chatMigrationNotice: null }),
 
   setWebSearch: (webSearch) => set({ webSearch }),
+  setPanelTab: (panelTab) => set({ panelTab }),
 }));

@@ -12,7 +12,7 @@ const state = () => useAppStore.getState();
 let container: HTMLDivElement;
 let root: Root;
 
-const mount = (tab: "about" | "data" | "connection") => {
+const mount = (tab: "about" | "data" | "connection" | "courses") => {
   useAppStore.setState({ settingsTab: tab, view: "settings" });
   act(() => {
     root.render(createElement(SettingsScreen));
@@ -83,6 +83,21 @@ describe("Settings > Connection", () => {
       await Promise.resolve();
     });
     expect(container.querySelectorAll(".model-picker").length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Settings > My courses", () => {
+  it("lists the courses tab and renders the My Courses panel", async () => {
+    mount("courses");
+    const labels = Array.from(container.querySelectorAll<HTMLButtonElement>(".settings-tabs button")).map((button) =>
+      button.textContent?.trim(),
+    );
+    expect(labels.some((label) => label === "My courses")).toBe(true);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".my-courses")).not.toBeNull();
+    expect(container.textContent).toContain("No courses installed yet");
   });
 });
 

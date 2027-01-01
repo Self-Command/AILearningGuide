@@ -11,6 +11,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Sun,
   Type,
   Upload,
@@ -19,6 +20,7 @@ import { useRef, useState } from "react";
 import { ModelPicker } from "@app/chat/ui/ModelPicker";
 import { WebSearchSettings } from "@app/chat/ui/WebSearchSettings";
 import { McpSettings } from "@app/chat/ui/McpSettings";
+import { MyCoursesPanel } from "@app/user-courses/ui/MyCoursesPanel";
 import { fontScaleForStep, useAppStore } from "@app/store/app-store";
 import { CloudModelSettings } from "./CloudModelSettings";
 import { CloudProviderSettings } from "./CloudProviderSettings";
@@ -33,6 +35,7 @@ const tabs = [
   ["explanations", "Explanation mode", Type],
   ["local", "Local model", Laptop],
   ["connection", "AI connection", ShieldCheck],
+  ["courses", "My courses", Sparkles],
   ["data", "Data", Database],
   ["about", "About", Info],
 ] as const;
@@ -274,6 +277,8 @@ export function SettingsScreen() {
               <CloudModelSettings />
             </>
           )}
+
+          {tab === "courses" && <MyCoursesPanel />}
 
           {tab === "data" && (
             <>
