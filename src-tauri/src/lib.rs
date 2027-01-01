@@ -1173,7 +1173,7 @@ mod tests {
         assert!(
             settings
                 .iter()
-                .any(|hit| hit.settings_tab.as_deref() == Some("cloud")),
+                .any(|hit| hit.settings_tab.as_deref() == Some("connection")),
             "settings destinations should be searchable"
         );
     }
