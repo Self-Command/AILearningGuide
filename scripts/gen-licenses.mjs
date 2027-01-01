@@ -68,6 +68,14 @@ const CANONICAL = {
     from: /The Academic Free License, v\. 2\.1:/,
     reference: { pkg: "json-schema", file: "LICENSE" },
   },
+  "0BSD": {
+    // `tslib` (transitive via @assistant-ui) ships the two-clause BSD-0 text in LICENSE.txt;
+    // the whole file is the licence, so `from` is the copyright line itself.
+    title: "BSD Zero Clause License",
+    header: "",
+    from: /^Copyright \(c\) Microsoft Corporation\./,
+    reference: { pkg: "tslib", file: "LICENSE.txt" },
+  },
   "OFL-1.1": {
     title: "SIL Open Font License, Version 1.1",
     header: "",

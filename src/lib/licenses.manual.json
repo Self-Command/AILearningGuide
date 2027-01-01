@@ -49,6 +49,24 @@
       ],
       "url": "https://github.com/jakearchibald/idb"
     },
+    "@assistant-ui/react": {
+      "displayName": "@assistant-ui/react",
+      "group": "runtime",
+      "usedFor": "Chat thread, message and composer primitives (headless, styled by the app) for the AI guide panel.",
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "url": "https://github.com/assistant-ui/assistant-ui"
+    },
+    "@assistant-ui/core": {
+      "displayName": "@assistant-ui/core",
+      "group": "runtime",
+      "usedFor": "The external-store chat runtime that drives @assistant-ui/react from the app's own message store.",
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "url": "https://github.com/assistant-ui/assistant-ui"
+    },
     "ai": {
       "displayName": "AI SDK",
       "group": "runtime",

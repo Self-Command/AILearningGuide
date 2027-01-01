@@ -6,6 +6,7 @@
     "@types/estree",
     "@types/estree-jsx",
     "@types/hast",
+    "@types/json-schema",
     "@types/mdast",
     "@types/mdx",
     "@types/ms",
@@ -95,6 +96,48 @@
       ],
       "holder": "Vercel, Inc",
       "url": "https://github.com/vercel/ai",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:@assistant-ui/core",
+      "package": "@assistant-ui/core",
+      "name": "@assistant-ui/core",
+      "version": "0.3.48",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "The external-store chat runtime that drives @assistant-ui/react from the app's own message store.",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://github.com/assistant-ui/assistant-ui",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:@assistant-ui/react",
+      "package": "@assistant-ui/react",
+      "name": "@assistant-ui/react",
+      "version": "0.16.1",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Chat thread, message and composer primitives (headless, styled by the app) for the AI guide panel.",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://github.com/assistant-ui/assistant-ui",
       "status": "verified",
       "basis": "license field and LICENSE file of the installed package"
     },
@@ -461,7 +504,7 @@
       "id": "npm:zustand",
       "package": "zustand",
       "name": "Zustand",
-      "version": "5.0.15",
+      "version": "5.1.1",
       "kind": "npm package",
       "group": "libraries",
       "delivery": "bundled",
@@ -536,6 +579,125 @@
         "ai"
       ],
       "status": "declared"
+    },
+    {
+      "name": "@assistant-ui/store",
+      "version": "0.3.27",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://www.assistant-ui.com/",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@assistant-ui/tap",
+      "version": "0.9.30",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://www.assistant-ui.com/",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@babel/runtime",
+      "version": "7.29.20",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2014-present Sebastian McKenzie and other contributors"
+      ],
+      "holder": "Sebastian McKenzie and other contributors",
+      "url": "https://babel.dev/docs/en/next/babel-runtime",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@floating-ui/core",
+      "version": "1.8.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2021-present Floating UI contributors"
+      ],
+      "holder": "Floating UI contributors",
+      "url": "https://floating-ui.com",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@floating-ui/dom",
+      "version": "1.8.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2021-present Floating UI contributors"
+      ],
+      "holder": "Floating UI contributors",
+      "url": "https://floating-ui.com",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@floating-ui/react-dom",
+      "version": "2.1.10",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2021-present Floating UI contributors"
+      ],
+      "holder": "Floating UI contributors",
+      "url": "https://floating-ui.com/docs/react-dom",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@floating-ui/utils",
+      "version": "0.2.13",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2021-present Floating UI contributors"
+      ],
+      "holder": "Floating UI contributors",
+      "url": "https://floating-ui.com",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
     },
     {
       "name": "@protobufjs/aspromise",
@@ -691,6 +853,975 @@
       "status": "verified"
     },
     {
+      "name": "@radix-ui/react-accessible-icon",
+      "version": "1.2.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-accordion",
+      "version": "1.3.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-alert-dialog",
+      "version": "1.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-arrow",
+      "version": "1.1.23",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-aspect-ratio",
+      "version": "1.2.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-avatar",
+      "version": "1.3.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-checkbox",
+      "version": "1.4.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-collapsible",
+      "version": "1.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-collection",
+      "version": "1.2.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-compose-refs",
+      "version": "1.1.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-context",
+      "version": "1.3.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-context-menu",
+      "version": "2.5.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-dialog",
+      "version": "1.3.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-direction",
+      "version": "1.2.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-dismissable-layer",
+      "version": "1.3.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-dropdown-menu",
+      "version": "2.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-focus-guards",
+      "version": "1.2.4",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-focus-scope",
+      "version": "1.4.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-form",
+      "version": "0.3.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-hover-card",
+      "version": "1.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-id",
+      "version": "1.1.9",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-label",
+      "version": "2.1.23",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-menu",
+      "version": "2.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-menubar",
+      "version": "1.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-navigation-menu",
+      "version": "1.4.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-one-time-password-field",
+      "version": "0.3.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-password-toggle-field",
+      "version": "0.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-popover",
+      "version": "1.5.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-popper",
+      "version": "1.5.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-portal",
+      "version": "1.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-presence",
+      "version": "1.1.17",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-primitive",
+      "version": "2.2.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-progress",
+      "version": "1.2.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-radio-group",
+      "version": "1.5.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-roving-focus",
+      "version": "1.3.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-scroll-area",
+      "version": "1.4.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-select",
+      "version": "2.5.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-separator",
+      "version": "1.2.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-slider",
+      "version": "1.7.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-slot",
+      "version": "1.5.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-switch",
+      "version": "1.4.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-tabs",
+      "version": "1.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-toast",
+      "version": "1.3.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-toggle",
+      "version": "1.2.7",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-toggle-group",
+      "version": "1.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-toolbar",
+      "version": "1.2.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-tooltip",
+      "version": "1.5.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-callback-ref",
+      "version": "1.1.9",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-controllable-state",
+      "version": "1.3.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-effect-event",
+      "version": "0.0.9",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-escape-keydown",
+      "version": "1.1.10",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-is-hydrated",
+      "version": "0.1.5",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-layout-effect",
+      "version": "1.1.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-previous",
+      "version": "1.1.6",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-use-size",
+      "version": "1.1.10",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/react-visually-hidden",
+      "version": "1.2.19",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@radix-ui/utils",
+      "version": "0.0.8",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "@standard-schema/spec",
       "version": "1.1.0",
       "licence": "MIT",
@@ -707,6 +1838,8 @@
         "@ai-sdk/google",
         "@ai-sdk/openai",
         "@ai-sdk/openai-compatible",
+        "@assistant-ui/core",
+        "@assistant-ui/react",
         "ai"
       ],
       "status": "verified"
@@ -795,6 +1928,42 @@
         "@ai-sdk/openai",
         "@ai-sdk/openai-compatible",
         "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "assistant-cloud",
+      "version": "0.3.5",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://www.assistant-ui.com/",
+      "via": [
+        "@assistant-ui/core",
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "assistant-stream",
+      "version": "0.3.66",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://www.assistant-ui.com/",
+      "via": [
+        "@assistant-ui/core",
+        "@assistant-ui/react"
       ],
       "status": "verified"
     },
@@ -1010,6 +2179,23 @@
       "status": "verified"
     },
     {
+      "name": "detect-node-es",
+      "version": "1.1.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2017 Ilya Kantor"
+      ],
+      "holder": "Ilya Kantor",
+      "url": "https://github.com/thekashey/detect-node",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "devlop",
       "version": "1.1.0",
       "licence": "MIT",
@@ -1129,6 +2315,23 @@
       "url": "https://google.github.io/flatbuffers/",
       "via": [
         "onnxruntime-web"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "get-nonce",
+      "version": "1.0.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2020 Anton Korzunov"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/get-nonce",
+      "via": [
+        "@assistant-ui/react"
       ],
       "status": "verified"
     },
@@ -2251,6 +3454,42 @@
       "status": "verified"
     },
     {
+      "name": "nanoid",
+      "version": "6.0.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright 2017 Andrey Sitnik <andrey@sitnik.es>"
+      ],
+      "holder": "Andrey Sitnik",
+      "url": "https://github.com/ai/nanoid",
+      "via": [
+        "@assistant-ui/core",
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "nanoid",
+      "version": "6.0.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright 2017 Andrey Sitnik <andrey@sitnik.es>"
+      ],
+      "holder": "Andrey Sitnik",
+      "url": "https://github.com/ai/nanoid",
+      "via": [
+        "@assistant-ui/core",
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "npm-run-path",
       "version": "4.0.1",
       "licence": "MIT",
@@ -2406,6 +3645,91 @@
       "status": "verified"
     },
     {
+      "name": "radix-ui",
+      "version": "1.10.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2022 WorkOS"
+      ],
+      "holder": "WorkOS",
+      "url": "https://radix-ui.com/primitives",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "react-remove-scroll",
+      "version": "2.7.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2017 Anton Korzunov"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/react-remove-scroll",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.9",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2025 Anton Korzunov <thekashey@gmail.com>"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/react-remove-scroll-bar",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "react-style-singleton",
+      "version": "2.2.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2017 Anton Korzunov"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/react-style-singleton#readme",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "react-textarea-autosize",
+      "version": "8.5.9",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2013 Andrey Popp"
+      ],
+      "holder": "Andrey Popp",
+      "url": "https://github.com/Andarist/react-textarea-autosize",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "remark-parse",
       "version": "11.0.0",
       "licence": "MIT",
@@ -2458,6 +3782,23 @@
       "status": "verified"
     },
     {
+      "name": "safe-content-frame",
+      "version": "0.0.34",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 AgentbaseAI Inc."
+      ],
+      "holder": "AgentbaseAI Inc",
+      "url": "https://www.assistant-ui.com/safe-content-frame",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "scheduler",
       "version": "0.28.0",
       "licence": "MIT",
@@ -2471,6 +3812,25 @@
       "url": "https://react.dev/",
       "via": [
         "react-dom"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "secure-json-parse",
+      "version": "4.1.1",
+      "licence": "BSD-3-Clause",
+      "textIds": [
+        "BSD-3-Clause"
+      ],
+      "copyright": [
+        "Copyright (c) 2019, Sideway Inc, and project contributors",
+        "Copyright (c) 2019-present The Fastify team <https://github.com/fastify/fastify#team>"
+      ],
+      "holder": "Sideway Inc, and project contributors; The Fastify team <https://github.com/fastify/fastify#team>",
+      "url": "https://github.com/fastify/secure-json-parse#readme",
+      "via": [
+        "@assistant-ui/core",
+        "@assistant-ui/react"
       ],
       "status": "verified"
     },
@@ -2646,6 +4006,23 @@
       "status": "verified"
     },
     {
+      "name": "tslib",
+      "version": "2.9.1",
+      "licence": "0BSD",
+      "textIds": [
+        "0BSD"
+      ],
+      "copyright": [
+        "Copyright (c) Microsoft Corporation."
+      ],
+      "holder": "Microsoft Corporation",
+      "url": "https://www.typescriptlang.org/",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "unified",
       "version": "11.0.5",
       "licence": "MIT",
@@ -2749,6 +4126,89 @@
       "via": [
         "react-markdown",
         "remark-gfm"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "use-callback-ref",
+      "version": "1.3.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2017 Anton Korzunov"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/use-callback-ref/",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "use-composed-ref",
+      "version": "1.4.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [],
+      "holder": "See the package",
+      "url": "https://github.com/Andarist/use-composed-ref#readme",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "declared"
+    },
+    {
+      "name": "use-isomorphic-layout-effect",
+      "version": "1.2.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Mateusz Burzyński"
+      ],
+      "holder": "Mateusz Burzyński",
+      "url": "https://github.com/Andarist/use-isomorphic-layout-effect#readme",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "use-latest",
+      "version": "1.3.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Andarist"
+      ],
+      "holder": "Andarist",
+      "url": "https://github.com/Andarist/use-latest#readme",
+      "via": [
+        "@assistant-ui/react"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "use-sidecar",
+      "version": "1.1.3",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2017 Anton Korzunov"
+      ],
+      "holder": "Anton Korzunov",
+      "url": "https://github.com/theKashey/use-sidecar",
+      "via": [
+        "@assistant-ui/react"
       ],
       "status": "verified"
     },
@@ -2862,6 +4322,12 @@
   ],
   "texts": [
     {
+      "id": "0BSD",
+      "title": "BSD Zero Clause License",
+      "text": "Copyright (c) Microsoft Corporation.\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH\nREGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY\nAND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,\nINDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM\nLOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR\nOTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR\nPERFORMANCE OF THIS SOFTWARE.",
+      "reference": "tslib/LICENSE.txt"
+    },
+    {
       "id": "AFL-2.1",
       "title": "Academic Free License, Version 2.1",
       "text": "The Academic Free License, v. 2.1:\n**********************************\n\nThis Academic Free License (the \"License\") applies to any original work of\nauthorship (the \"Original Work\") whose owner (the \"Licensor\") has placed the\nfollowing notice immediately following the copyright notice for the Original\nWork:\n\nLicensed under the Academic Free License version 2.1\n\n1) Grant of Copyright License. Licensor hereby grants You a world-wide,\nroyalty-free, non-exclusive, perpetual, sublicenseable license to do the\nfollowing:\n\na) to reproduce the Original Work in copies;\n\nb) to prepare derivative works (\"Derivative Works\") based upon the Original\nWork;\n\nc) to distribute copies of the Original Work and Derivative Works to the\npublic;\n\nd) to perform the Original Work publicly; and\n\ne) to display the Original Work publicly.\n\n2) Grant of Patent License. Licensor hereby grants You a world-wide,\nroyalty-free, non-exclusive, perpetual, sublicenseable license, under patent\nclaims owned or controlled by the Licensor that are embodied in the Original\nWork as furnished by the Licensor, to make, use, sell and offer for sale the\nOriginal Work and Derivative Works.\n\n3) Grant of Source Code License. The term \"Source Code\" means the preferred\nform of the Original Work for making modifications to it and all available\ndocumentation describing how to modify the Original Work. Licensor hereby\nagrees to provide a machine-readable copy of the Source Code of the Original\nWork along with each copy of the Original Work that Licensor distributes.\nLicensor reserves the right to satisfy this obligation by placing a\nmachine-readable copy of the Source Code in an information repository\nreasonably calculated to permit inexpensive and convenient access by You for as\nlong as Licensor continues to distribute the Original Work, and by publishing\nthe address of that information repository in a notice immediately following\nthe copyright notice that applies to the Original Work.\n\n4) Exclusions From License Grant. Neither the names of Licensor, nor the names\nof any contributors to the Original Work, nor any of their trademarks or\nservice marks, may be used to endorse or promote products derived from this\nOriginal Work without express prior written permission of the Licensor. Nothing\nin this License shall be deemed to grant any rights to trademarks, copyrights,\npatents, trade secrets or any other intellectual property of Licensor except as\nexpressly stated herein. No patent license is granted to make, use, sell or\noffer to sell embodiments of any patent claims other than the licensed claims\ndefined in Section 2. No right is granted to the trademarks of Licensor even if\nsuch marks are included in the Original Work. Nothing in this License shall be\ninterpreted to prohibit Licensor from licensing under different terms from this\nLicense any Original Work that Licensor otherwise would have a right to\nlicense.\n\n5) This section intentionally omitted.\n\n6) Attribution Rights. You must retain, in the Source Code of any Derivative\nWorks that You create, all copyright, patent or trademark notices from the\nSource Code of the Original Work, as well as any notices of licensing and any\ndescriptive text identified therein as an \"Attribution Notice.\" You must cause\nthe Source Code for any Derivative Works that You create to carry a prominent\nAttribution Notice reasonably calculated to inform recipients that You have\nmodified the Original Work.\n\n7) Warranty of Provenance and Disclaimer of Warranty. Licensor warrants that\nthe copyright in and to the Original Work and the patent rights granted herein\nby Licensor are owned by the Licensor or are sublicensed to You under the terms\nof this License with the permission of the contributor(s) of those copyrights\nand patent rights. Except as expressly stated in the immediately proceeding\nsentence, the Original Work is provided under this License on an \"AS IS\" BASIS\nand WITHOUT WARRANTY, either express or implied, including, without limitation,\nthe warranties of NON-INFRINGEMENT, MERCHANTABILITY or FITNESS FOR A PARTICULAR\nPURPOSE. THE ENTIRE RISK AS TO THE QUALITY OF THE ORIGINAL WORK IS WITH YOU.\nThis DISCLAIMER OF WARRANTY constitutes an essential part of this License. No\nlicense to Original Work is granted hereunder except under this disclaimer.\n\n8) Limitation of Liability. Under no circumstances and under no legal theory,\nwhether in tort (including negligence), contract, or otherwise, shall the\nLicensor be liable to any person for any direct, indirect, special, incidental,\nor consequential damages of any character arising as a result of this License\nor the use of the Original Work including, without limitation, damages for loss\nof goodwill, work stoppage, computer failure or malfunction, or any and all\nother commercial damages or losses. This limitation of liability shall not\napply to liability for death or personal injury resulting from Licensor's\nnegligence to the extent applicable law prohibits such limitation. Some\njurisdictions do not allow the exclusion or limitation of incidental or\nconsequential damages, so this exclusion and limitation may not apply to You.\n\n9) Acceptance and Termination. If You distribute copies of the Original Work or\na Derivative Work, You must make a reasonable effort under the circumstances to\nobtain the express assent of recipients to the terms of this License. Nothing\nelse but this License (or another written agreement between Licensor and You)\ngrants You permission to create Derivative Works based upon the Original Work\nor to exercise any of the rights granted in Section 1 herein, and any attempt\nto do so except under the terms of this License (or another written agreement\nbetween Licensor and You) is expressly prohibited by U.S. copyright law, the\nequivalent laws of other countries, and by international treaty. Therefore, by\nexercising any of the rights granted to You in Section 1 herein, You indicate\nYour acceptance of this License and all of its terms and conditions.\n\n10) Termination for Patent Action. This License shall terminate automatically\nand You may no longer exercise any of the rights granted to You by this License\nas of the date You commence an action, including a cross-claim or counterclaim,\nagainst Licensor or any licensee alleging that the Original Work infringes a\npatent. This termination provision shall not apply for an action alleging\npatent infringement by combinations of the Original Work with other software or\nhardware.\n\n11) Jurisdiction, Venue and Governing Law. Any action or suit relating to this\nLicense may be brought only in the courts of a jurisdiction wherein the\nLicensor resides or in which Licensor conducts its primary business, and under\nthe laws of that jurisdiction excluding its conflict-of-law provisions. The\napplication of the United Nations Convention on Contracts for the International\nSale of Goods is expressly excluded. Any use of the Original Work outside the\nscope of this License or after its termination shall be subject to the\nrequirements and penalties of the U.S. Copyright Act, 17 U.S.C. Â§ 101 et\nseq., the equivalent laws of other countries, and international treaty. This\nsection shall survive the termination of this License.\n\n12) Attorneys Fees. In any action to enforce the terms of this License or\nseeking damages relating thereto, the prevailing party shall be entitled to\nrecover its costs and expenses, including, without limitation, reasonable\nattorneys' fees and costs incurred in connection with such action, including\nany appeal of such action. This section shall survive the termination of this\nLicense.\n\n13) Miscellaneous. This License represents the complete agreement concerning\nthe subject matter hereof. If any provision of this License is held to be\nunenforceable, such provision shall be reformed only to the extent necessary to\nmake it enforceable.\n\n14) Definition of \"You\" in This License. \"You\" throughout this License, whether\nin upper or lower case, means an individual or a legal entity exercising rights\nunder, and complying with all of the terms of, this License. For legal\nentities, \"You\" includes any entity that controls, is controlled by, or is\nunder common control with you. For purposes of this definition, \"control\" means\n(i) the power, direct or indirect, to cause the direction or management of such\nentity, whether by contract or otherwise, or (ii) ownership of fifty percent\n(50%) or more of the outstanding shares, or (iii) beneficial ownership of such\nentity.\n\n15) Right to Use. You may use the Original Work in all ways not otherwise\nrestricted or conditioned by this License or by law, and Licensor promises not\nto interfere with or be responsible for such uses by You.\n\nThis license is Copyright (C) 2003-2004 Lawrence E. Rosen. All rights reserved.\nPermission is hereby granted to copy and distribute this license without\nmodification. This license may not be modified without the express written\npermission of its copyright owner.",
@@ -2928,6 +4394,12 @@
         "protobufjs"
       ],
       "text": "This license applies to all parts of protobuf.js except those files\neither explicitly including or referencing a different license or\nlocated in a directory containing a different LICENSE file.\n\n---\n\nCopyright (c) 2016, Daniel Wirtz  All rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n* Redistributions of source code must retain the above copyright\n  notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright\n  notice, this list of conditions and the following disclaimer in the\n  documentation and/or other materials provided with the distribution.\n* Neither the name of its author, nor the names of its contributors\n  may be used to endorse or promote products derived from this software\n  without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n\"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\nLIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR\nA PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n---\n\nCode generated by the command line utilities is owned by the owner\nof the input file used when generating it. This code is not\nstandalone and requires a support library to be linked with it. This\nsupport library is itself covered by the above license."
+    },
+    {
+      "packages": [
+        "secure-json-parse"
+      ],
+      "text": "Copyright (c) 2019, Sideway Inc, and project contributors\nCopyright (c) 2019-present The Fastify team <https://github.com/fastify/fastify#team>\nAll rights reserved.\n\nThe complete list of contributors can be found at:\n- https://github.com/hapijs/bourne/graphs/contributors\n- https://github.com/fastify/secure-json-parse/graphs/contributors\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
     }
   ]
 }

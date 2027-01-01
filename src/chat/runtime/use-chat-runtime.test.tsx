@@ -1,0 +1,270 @@
+// @vitest-environment jsdom
+import { act, render } from "@testing-library/react";
+import * as React from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { ChatMessage, ChatPart, ChatThread } from "@app/chat/types";
+import type { ChatRepository, ChatRequest, ChatStreamCallbacks, ChatTransport } from "@app/platform";
+import { useChatRuntime } from "./use-chat-runtime";
+
+type TextOf = (m: ChatMessage) => string;
+const textOf: TextOf = (m) =>
+  m.parts
+    .filter((p): p is Extract<ChatPart, { type: "text" }> => p.type === "text")
+    .map((p) => p.text)
+    .join("");
+
+function fakeRepository() {
+  const threads = new Map<string, ChatThread>();
+  const messages = new Map<string, ChatMessage[]>();
+  const repo: ChatRepository = {
+    async listThreads() {
+      return [...threads.values()];
+    },
+    async createThread(input) {
+      const thread: ChatThread = {
+        id: `thread-${threads.size + 1}`,
+        title: input.title,
+        moduleId: input.moduleId,
+        backend: input.backend,
+        createdAt: "2027-01-01T00:00:00.000Z",
+        updatedAt: "2027-01-01T00:00:00.000Z",
+        parentSessionId: input.parentSessionId ?? null,
+        branchPointMessageId: input.branchPointMessageId ?? null,
+      };
+      threads.set(thread.id, thread);
+      messages.set(thread.id, []);
+      return thread;
+    },
+    async renameThread() {},
+    async deleteThread(id) {
+      threads.delete(id);
+      messages.delete(id);
+    },
+    async touchThread() {},
+    async listMessages(id) {
+      return messages.get(id) ?? [];
+    },
+    async appendMessage(threadId, message) {
+      const list = messages.get(threadId) ?? [];
+      list.push(message);
+      messages.set(threadId, list);
+    },
+    async updateMessage(message) {
+      const list = messages.get(message.threadId) ?? [];
+      const index = list.findIndex((m) => m.id === message.id);
+      if (index === -1) list.push(message);
+      else list[index] = message;
+      messages.set(message.threadId, list);
+    },
+  };
+  return { repo, threads, messages };
+}
+
+/** A transport whose stream the test drives by hand: it captures the callbacks and returns them. */
+function manualTransport() {
+  const captured: { request: ChatRequest; callbacks: ChatStreamCallbacks }[] = [];
+  const detach = vi.fn();
+  const dones: Array<() => void> = [];
+  const transport: ChatTransport = {
+    stream(request, callbacks) {
+      captured.push({ request, callbacks });
+      let resolve!: () => void;
+      const done = new Promise<void>((r) => (resolve = r));
+      dones.push(resolve);
+      // `done` settles when the run settles; the runtime's onEnd/onError wrappers call back
+      // into the host, and the test resolves the deferred alongside them.
+      const settle = () => resolve();
+      const wrapped: ChatStreamCallbacks = {
+        onPart: (p) => callbacks.onPart(p),
+        onEnd: (m) => {
+          callbacks.onEnd(m);
+          settle();
+        },
+        onError: (e) => {
+          callbacks.onError(e);
+          settle();
+        },
+      };
+      captured[captured.length - 1].callbacks = wrapped;
+      return { detach, done };
+    },
+  };
+  return { transport, captured, detach, dones };
+}
+
+const newId = (() => {
+  let n = 0;
+  return () => `id-${++n}`;
+})();
+
+function Harness({
+  transport,
+  repository,
+  thread,
+  onThreadSwitched,
+  expose,
+}: {
+  transport: ChatTransport;
+  repository: ChatRepository;
+  thread: ChatThread;
+  onThreadSwitched?: (t: ChatThread) => void;
+  expose: (api: {
+    messages: ChatMessage[];
+    isRunning: boolean;
+    send: (text: string) => Promise<void>;
+    cancel: () => Promise<void>;
+    edit: (id: string, text: string) => Promise<void>;
+  }) => void;
+}) {
+  const [messages, setMessages] = React.useState<ChatMessage[]>([]);
+  const [isRunning, setIsRunning] = React.useState(false);
+  const runtime = useChatRuntime({
+    thread,
+    messages,
+    setMessages: (next) => setMessages(Array.from(next)),
+    transport,
+    repository,
+    context: undefined,
+    buildRequest: (msgs, abortSignal) => ({ threadId: thread.id, messages: Array.from(msgs), moduleId: null, model: {} as never, providerId: "openai", modelId: "m", abortSignal }),
+    isRunning,
+    setIsRunning,
+    onThreadSwitched,
+    newId,
+  });
+  expose({
+    messages,
+    isRunning,
+    send: async (text) => {
+      await (runtime as unknown as { thread: { append: (text: string) => Promise<void> } }).thread.append(text);
+    },
+    cancel: async () => {
+      await (runtime as unknown as { thread: { cancelRun: () => Promise<void> } }).thread.cancelRun();
+    },
+    edit: async (id, text) => {
+      // The edit composer's save is an append carrying `sourceId`; that is the public contract
+      // the runtime routes to the adapter's onEdit.
+      await (runtime as unknown as { thread: { append: (m: { sourceId: string; content: string }) => Promise<void> } }).thread.append({
+        sourceId: id,
+        content: text,
+      });
+    },
+  });
+  return null;
+}
+
+describe("useChatRuntime", () => {
+  it("send: appends the user message, streams an assistant message, persists the final as complete", async () => {
+    const { repo, messages } = fakeRepository();
+    const thread = await repo.createThread({ title: "T", moduleId: "attention", backend: "openai" });
+    const { transport, captured } = manualTransport();
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(<Harness transport={transport} repository={repo} thread={thread} expose={(a) => (api = a)} onThreadSwitched={undefined} />);
+
+    await act(async () => {
+      await api.send("What is attention?");
+    });
+    // User message is in state and persisted; a streaming assistant placeholder exists.
+    expect(api.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(api.messages[0].status).toBeUndefined();
+    expect(api.messages[1].status).toBe("streaming");
+    expect(api.isRunning).toBe(true);
+    expect(await repo.listMessages(thread.id)).toHaveLength(1);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].request.messages.map((m) => m.role)).toEqual(["user"]);
+    expect(textOf(captured[0].request.messages[0])).toBe("What is attention?");
+
+    await act(async () => {
+      captured[0].callbacks.onPart({ type: "text", text: "Attention is" });
+      captured[0].callbacks.onPart({ type: "text", text: " a weighted sum." });
+    });
+    expect(textOf(api.messages[1])).toBe("Attention is a weighted sum.");
+    expect(api.messages[1].status).toBe("streaming");
+
+    const final: ChatMessage = { ...api.messages[1], status: "complete" };
+    await act(async () => {
+      captured[0].callbacks.onEnd(final);
+      await Promise.resolve();
+    });
+    expect(api.messages[1].status).toBe("complete");
+    expect(api.isRunning).toBe(false);
+    const stored = await repo.listMessages(thread.id);
+    expect(stored.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(stored[1].status).toBe("complete");
+  });
+
+  it("cancel: detaches the stream, keeps the partial text as complete, and marks idle", async () => {
+    const { repo } = fakeRepository();
+    const thread = await repo.createThread({ title: "T", moduleId: null, backend: "openai" });
+    const { transport, captured, detach } = manualTransport();
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(<Harness transport={transport} repository={repo} thread={thread} expose={(a) => (api = a)} onThreadSwitched={undefined} />);
+
+    await act(async () => {
+      await api.send("hello");
+    });
+    await act(async () => {
+      captured[0].callbacks.onPart({ type: "text", text: "partial" });
+    });
+    await act(async () => {
+      await api.cancel();
+    });
+    expect(detach).toHaveBeenCalledOnce();
+    expect(textOf(api.messages[1])).toBe("partial");
+    expect(api.messages[1].status).toBe("complete");
+    expect(api.isRunning).toBe(false);
+  });
+
+  it("edit: creates a new thread recording parent and branch point, truncates history, leaves the old thread intact", async () => {
+    const { repo, messages } = fakeRepository();
+    const thread = await repo.createThread({ title: "Attention", moduleId: "attention", backend: "openai" });
+    const { transport, captured } = manualTransport();
+    const switched: ChatThread[] = [];
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(<Harness transport={transport} repository={repo} thread={thread} expose={(a) => (api = a)} onThreadSwitched={(t) => switched.push(t)} />);
+
+    // Seed a completed exchange in the OLD thread: user "q1" → assistant "a1", user "q2" → assistant "a2".
+    await act(async () => {
+      await api.send("q1");
+    });
+    await act(async () => {
+      captured[0].callbacks.onEnd({ ...api.messages[1], status: "complete", parts: [{ type: "text", text: "a1" }] });
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await api.send("q2");
+    });
+    await act(async () => {
+      captured[1].callbacks.onEnd({ ...api.messages[3], status: "complete", parts: [{ type: "text", text: "a2" }] });
+      await Promise.resolve();
+    });
+    expect(api.messages.map(textOf)).toEqual(["q1", "a1", "q2", "a2"]);
+    const oldThreadMessagesBefore = [...(messages.get(thread.id) ?? [])];
+
+    // Edit the FIRST user message.
+    let editPromise!: Promise<void>;
+    await act(async () => {
+      // The edit re-sends against the branch; that stream is still open, so the edit's own
+      // promise has not settled — the fork itself is already complete and switched to.
+      editPromise = api.edit(api.messages[0].id, "q1 edited");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(switched).toHaveLength(1);
+    const branch = switched[0];
+    expect(branch.parentSessionId).toBe(thread.id);
+    expect(branch.branchPointMessageId).toBe(api.messages[0].id);
+    // The new thread's history stops at the edited message (inclusive) with the new text…
+    expect(messages.get(branch.id)?.map(textOf)).toEqual(["q1 edited"]);
+    // …and the old thread is untouched.
+    expect(messages.get(thread.id)).toEqual(oldThreadMessagesBefore);
+    // A new stream was started for the branch with the edited user message as its last user turn.
+    expect(captured).toHaveLength(3);
+    expect(captured[2].request.threadId).toBe(branch.id);
+    expect(textOf(captured[2].request.messages.at(-1)!)).toBe("q1 edited");
+    await act(async () => {
+      captured[2].callbacks.onEnd({ ...api.messages.at(-1)!, status: "complete", parts: [{ type: "text", text: "a1 edited" }] });
+      await editPromise;
+    });
+  });
+});
