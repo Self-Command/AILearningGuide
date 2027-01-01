@@ -1,0 +1,64 @@
+import type { Reference } from "@app/module-sdk";
+import type { CourseCardInfo, CourseCheckpoint, ExplanationMode, Issue } from "@app/lib/course-validator/types";
+
+/**
+ * The five stages a generated course passes through, in order. Each one is a model call
+ * (or, for content, several) whose output is checked before the pipeline advances.
+ */
+export type StudioStep = "outline" | "research" | "content" | "lab" | "checkpoint";
+
+export type StepStatus = "idle" | "running" | "done" | "needs-human" | "error";
+
+/** Which structured-output rung the model answered on, recorded so a course's provenance is honest. */
+export type StructuredRung = "strict" | "schema" | "json-object" | "none";
+
+export interface ReferenceVerification {
+  status: "verified" | "mismatch" | "unverified";
+  source?: "crossref" | "semantic-scholar" | "openalex";
+  checkedAt: string;
+}
+
+/** A reference as the model wrote it, plus what the verification cascade found. Unverified entries are kept, never deleted. */
+export type StudioReference = Reference & { verification?: ReferenceVerification };
+
+/** The outline step's output; every later step reads these fields. */
+export interface OutlineData {
+  slug: string;
+  title: string;
+  tagline: string;
+  objectives: string[];
+  prerequisites: string[];
+  glossary: { term: string; definition: string }[];
+  steps: string[];
+  stepInstructions: string[];
+}
+
+export interface Provenance {
+  model: string;
+  provider: string;
+  structuredRung: StructuredRung;
+  startedAt: string;
+  updatedAt: string;
+  repairRounds: Record<StudioStep, number>;
+}
+
+/** Everything a course-in-progress holds. Not persisted until it is installed as a user course. */
+export interface StudioState {
+  id: string;
+  slug: string;
+  title: string;
+  step: StudioStep;
+  statuses: Record<StudioStep, StepStatus>;
+  outline?: OutlineData;
+  references: StudioReference[];
+  /** Per reading mode, the section bodies keyed by their `##` heading. */
+  sections: Record<ExplanationMode, Record<string, string>>;
+  lab?: { source: string; cardInfo: Record<string, CourseCardInfo> };
+  checkpoint?: CourseCheckpoint[];
+  issues: Issue[];
+  provenance: Provenance;
+  /** Confirmation point A: the learner approved the outline (and its reference list) before research runs. */
+  confirmedA: boolean;
+  /** Confirmation point B: the learner approved the full, validated preview before install. */
+  confirmedB: boolean;
+}
