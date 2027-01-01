@@ -1,0 +1,298 @@
+/**
+ * The transport that turns one user turn into a streamed assistant reply.
+ *
+ * Two implementations, one contract:
+ *  - Web: AI SDK `streamText` runs in the browser and talks to the provider directly. The model
+ *    instance is built by the caller (`buildModel`) so this module never touches a secret.
+ *  - Desktop: the request is forwarded to the existing Rust `cloud_chat` command, which holds the
+ *    key in the keychain and streams text back over the `local-chat-chunk` event.
+ *
+ * `detach()` is deliberately not called `cancel`: on Desktop the Rust side has no abort path today,
+ * so detaching only stops THIS side from rendering (late chunks are dropped, `onEnd` is suppressed)
+ * while the provider request runs to completion and is billed. On Web it aborts for real via
+ * `abortSignal`. Real Desktop cancellation is a stage-5 follow-up.
+ */
+import { streamText } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { LocalChatChunk } from "@app/platform";
+import { ChatError, classifyTransportError } from "@app/chat/errors";
+import { contextSystemPrompt } from "@app/chat/prompt";
+import type { ChatMessage, ChatPart } from "@app/chat/types";
+import { DEFAULT_MAX_REPLY_TOKENS } from "@app/lib/cloud-providers";
+import { isDesktop } from "./detect";
+
+export interface ChatContext {
+  moduleTitle: string;
+  mode: string;
+  objectives: string[];
+  currentStep: string;
+  stateJson: string;
+}
+
+export interface ChatRequest {
+  threadId: string;
+  messages: ChatMessage[];
+  moduleId: string | null;
+  context?: ChatContext;
+  /** Already built by the caller; the transport never sees an API key. */
+  model: LanguageModelV4;
+  providerId: string;
+  modelId: string;
+  abortSignal?: AbortSignal;
+}
+
+export interface ChatStreamCallbacks {
+  onPart(part: ChatPart): void;
+  onEnd(final: ChatMessage): void;
+  onError(error: ChatError): void;
+}
+
+export interface ChatStreamHandle {
+  /**
+   * Stop rendering this stream. Web: aborts the provider request. Desktop: rendering only — the
+   * backend request completes regardless (no Rust cancel command exists yet).
+   */
+  detach(): void;
+  /** Resolves when the stream has settled (completed, errored, or detached). */
+  done: Promise<void>;
+}
+
+export interface ChatTransport {
+  stream(request: ChatRequest, callbacks: ChatStreamCallbacks): ChatStreamHandle;
+}
+
+type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+type ListenFn = <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
+
+/** Only text parts are sent to the model in this stage; tool parts arrive with stage 5. */
+function textOfParts(parts: ReadonlyArray<ChatPart>): string {
+  return parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("");
+}
+
+function newRequestId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+}
+
+function isAbort(error: unknown): boolean {
+  return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
+}
+
+function finalAssistantMessage(request: ChatRequest, parts: ReadonlyArray<ChatPart>): ChatMessage {
+  return {
+    id: newRequestId(),
+    threadId: request.threadId,
+    role: "assistant",
+    parts: [...parts],
+    createdAt: new Date().toISOString(),
+    model: request.modelId,
+    provider: request.providerId,
+    status: "complete",
+  };
+}
+
+/** Coalesces consecutive text (and reasoning) deltas so the final message holds whole paragraphs, not crumbs. */
+function coalesce(parts: ReadonlyArray<ChatPart>): ChatPart[] {
+  const out: ChatPart[] = [];
+  for (const part of parts) {
+    const last = out[out.length - 1];
+    if (last && (part.type === "text" || part.type === "reasoning") && last.type === part.type) {
+      out[out.length - 1] = { ...last, text: (last as { text: string }).text + part.text } as ChatPart;
+    } else {
+      out.push(part);
+    }
+  }
+  return out;
+}
+
+export function webChatTransport(): ChatTransport {
+  return {
+    stream(request, callbacks) {
+      const controller = new AbortController();
+      if (request.abortSignal) {
+        if (request.abortSignal.aborted) controller.abort();
+        else request.abortSignal.addEventListener("abort", () => controller.abort(), { once: true });
+      }
+      let detached = false;
+      let settled = false;
+      let resolveDone!: () => void;
+      const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+      const settle = () => {
+        if (!settled) {
+          settled = true;
+          resolveDone();
+        }
+      };
+
+      const parts: ChatPart[] = [];
+      let failure: ChatError | null = null;
+      try {
+        const result = streamText({
+          model: request.model,
+          system: request.context ? contextSystemPrompt(request.context) : undefined,
+          messages: request.messages.map((message) => ({
+            role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
+            content: textOfParts(message.parts),
+          })),
+          abortSignal: controller.signal,
+          onError: (error) => {
+            if (isAbort(error)) return;
+            failure = classifyTransportError(error);
+          },
+        });
+        (async () => {
+          try {
+            for await (const part of result.fullStream) {
+              if (detached) break;
+              if (part.type === "text-delta") {
+                // streamText's fullStream exposes `text` (the provider-level part uses `delta`;
+                // the SDK re-wraps it). Verified against ai@7.1.23 dist/parse-partial-json-*.d.ts.
+                const piece: ChatPart = { type: "text", text: part.text };
+                parts.push(piece);
+                callbacks.onPart(piece);
+              } else if (part.type === "reasoning-delta") {
+                const piece: ChatPart = { type: "reasoning", text: part.text };
+                parts.push(piece);
+                callbacks.onPart(piece);
+              } else if (part.type === "abort") {
+                // The SDK aborted (our detach). Treat exactly like a thrown AbortError: settle silently.
+                break;
+              } else if (part.type === "error") {
+                throw part.error;
+              }
+            }
+          } catch (error) {
+            if (!isAbort(error)) failure = classifyTransportError(error);
+          }
+          if (detached) {
+            settle();
+            return;
+          }
+          if (failure) callbacks.onError(failure);
+          else callbacks.onEnd(finalAssistantMessage(request, coalesce(parts)));
+          settle();
+        })();
+      } catch (error) {
+        // streamText threw synchronously (bad model, invalid options): surface it, never leave `done` hanging.
+        if (!detached) callbacks.onError(classifyTransportError(error));
+        settle();
+      }
+
+      return {
+        detach: () => {
+          detached = true;
+          controller.abort();
+          settle();
+        },
+        done,
+      };
+    },
+  };
+}
+
+/** Mirrors `CloudChatRequest` in src-tauri/src/cloud_providers.rs — camelCase keys are the serde contract. */
+interface CloudChatRequest {
+  requestId: string;
+  provider: string;
+  model: string | null;
+  baseUrl: null;
+  moduleTitle: string;
+  mode: string;
+  objectives: string[];
+  currentStep: string;
+  stateJson: string;
+  message: string;
+  history: Array<{ role: "user" | "assistant"; content: string }>;
+  maxReplyTokens: number;
+  systemPrompt: null;
+}
+
+export function desktopChatTransport(invokeFn: InvokeFn, listenFn: ListenFn): ChatTransport {
+  return {
+    stream(request, callbacks) {
+      const requestId = newRequestId();
+      const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
+      const prior = request.messages.slice(0, lastUser ? request.messages.indexOf(lastUser) : 0);
+      const cloudRequest: CloudChatRequest = {
+        requestId,
+        provider: request.providerId,
+        model: request.modelId,
+        baseUrl: null,
+        moduleTitle: request.context?.moduleTitle ?? "",
+        mode: request.context?.mode ?? "standard",
+        objectives: request.context?.objectives ?? [],
+        currentStep: request.context?.currentStep ?? "",
+        stateJson: request.context?.stateJson ?? "{}",
+        message: lastUser ? textOfParts(lastUser.parts) : "",
+        history: prior.slice(-8).map((message) => ({
+          role: message.role === "assistant" ? "assistant" : "user",
+          content: textOfParts(message.parts),
+        })),
+        maxReplyTokens: DEFAULT_MAX_REPLY_TOKENS,
+        systemPrompt: null,
+      };
+
+      let detached = false;
+      let settled = false;
+      let resolveDone!: () => void;
+      const done = new Promise<void>((resolve) => { resolveDone = resolve; });
+      let unlisten: (() => void) | undefined;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        unlisten?.();
+        resolveDone();
+      };
+      const parts: ChatPart[] = [];
+
+      void listenFn<LocalChatChunk>("local-chat-chunk", ({ payload }) => {
+        if (detached || payload.requestId !== requestId || !payload.content) return;
+        const piece: ChatPart = { type: "text", text: payload.content };
+        parts.push(piece);
+        callbacks.onPart(piece);
+      }).then((stop) => {
+        unlisten = stop;
+        if (settled) stop();
+      });
+
+      invokeFn<string>("cloud_chat", { request: cloudRequest }).then(
+        (reply) => {
+          if (detached) {
+            settle();
+            return;
+          }
+          // Rust emits the same text over the event stream; prefer the assembled reply it resolved with.
+          callbacks.onEnd(finalAssistantMessage(request, reply ? [{ type: "text", text: reply }] : coalesce(parts)));
+          settle();
+        },
+        (error) => {
+          if (!detached) callbacks.onError(classifyTransportError(error));
+          settle();
+        },
+      );
+
+      return {
+        detach: () => {
+          detached = true;
+          settle();
+        },
+        done,
+      };
+    },
+  };
+}
+
+let cached: ChatTransport | undefined;
+
+/** The transport for this platform, chosen once. Desktop proxies through Rust; Web streams in-browser. */
+export function chatTransport(): ChatTransport {
+  if (!cached) {
+    cached = isDesktop()
+      ? desktopChatTransport(invoke as InvokeFn, listen as unknown as ListenFn)
+      : webChatTransport();
+  }
+  return cached;
+}

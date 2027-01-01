@@ -1,0 +1,266 @@
+import { describe, expect, it, vi } from "vitest";
+import { MockLanguageModelV4 } from "ai/test";
+import { simulateReadableStream } from "ai";
+import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
+import { webChatTransport, desktopChatTransport, type ChatRequest } from "./chat-transport";
+import type { LocalChatChunk } from "@app/platform";
+import { ChatError } from "@app/chat/errors";
+import type { ChatMessage, ChatPart } from "@app/chat/types";
+
+const msg = (id: string, role: "user" | "assistant", text: string): ChatMessage => ({
+  id,
+  threadId: "t1",
+  role,
+  parts: [{ type: "text", text }],
+  createdAt: "2027-01-01T00:00:00.000Z",
+});
+
+const request = (overrides: Partial<ChatRequest> = {}): ChatRequest => ({
+  threadId: "t1",
+  messages: [msg("u1", "user", "What should I notice?")],
+  moduleId: "attention",
+  context: {
+    moduleTitle: "Attention",
+    mode: "plain",
+    objectives: ["Read an attention pattern"],
+    currentStep: "Compare keys",
+    stateJson: "{}",
+  },
+  providerId: "openai" as const,
+  modelId: "gpt-5.6-terra",
+  ...overrides,
+  model: overrides.model ?? new MockLanguageModelV4(),
+});
+
+/** A well-formed V4 text stream: each delta must be bracketed by text-start / text-end or the SDK drops it. */
+const textStream = (...deltas: string[]) =>
+  simulateReadableStream<LanguageModelV4StreamPart>({
+    chunks: deltas.flatMap((delta, index) => [
+      { type: "text-start" as const, id: `t${index}` },
+      { type: "text-delta" as const, id: `t${index}`, delta },
+      { type: "text-end" as const, id: `t${index}` },
+    ]),
+    chunkDelayInMs: 0,
+    initialDelayInMs: 0,
+  });
+
+describe("webChatTransport", () => {
+  it("emits text parts as they stream, then ends with a complete assistant message", async () => {
+    const model = new MockLanguageModelV4({ doStream: async () => ({ stream: textStream("Hello", " ", "world") }) });
+    const parts: ChatPart[] = [];
+    const ended: { message?: ChatMessage } = {};
+    const handle = webChatTransport().stream(request({ model }), {
+      onPart: (part) => parts.push(part),
+      onEnd: (message) => { ended.message = message; },
+      onError: vi.fn(),
+    });
+    await handle.done;
+    const final = ended.message!;
+    // The SDK may coalesce consecutive deltas (a lone " " merges with its neighbour), so assert on
+    // what must hold — every part is text and nothing was lost — not on the exact chunk count.
+    expect(parts.every((part) => part.type === "text")).toBe(true);
+    expect(parts.map((part) => (part as { text: string }).text).join("")).toBe("Hello world");
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    expect(final).toBeDefined();
+    expect(final.role).toBe("assistant");
+    expect(final.status).toBe("complete");
+    expect(final.threadId).toBe("t1");
+    expect(final.model).toBe("gpt-5.6-terra");
+    expect(final.provider).toBe("openai");
+    expect(final.parts).toEqual([{ type: "text", text: "Hello world" }]);
+  });
+
+  it("sends the Rust-identical system prompt and only text parts as model messages", async () => {
+    let seenOptions: unknown;
+    const model = new MockLanguageModelV4({
+      doStream: async (options) => {
+        seenOptions = options;
+        return { stream: textStream("ok") };
+      },
+    });
+    await webChatTransport().stream(request({ model }), { onPart: () => {}, onEnd: () => {}, onError: vi.fn() }).done;
+    // streamText folds `system` into the prompt as a leading system message before calling the model.
+    const options = seenOptions as { prompt: Array<{ role: string; content: unknown }> };
+    expect(options.prompt[0].role).toBe("system");
+    const systemText = JSON.stringify(options.prompt[0].content);
+    expect(systemText).toContain('You are the topic guide for the learning module \\"Attention\\".');
+    expect(systemText).toContain("- Read an attention pattern");
+    expect(options.prompt.slice(1).map((m) => m.role)).toEqual(["user"]);
+    expect(JSON.stringify(options.prompt[1].content)).toContain("What should I notice?");
+  });
+
+  it("detaching aborts the request and suppresses onEnd and onError", async () => {
+    let signalSeenBySdk: AbortSignal | undefined;
+    // A stream that never finishes on its own; detach must cut it. The mock errors the stream when
+    // the transport's own AbortController fires.
+    const model = new MockLanguageModelV4({
+      doStream: async (options) => {
+        signalSeenBySdk = options.abortSignal;
+        return {
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          start(streamController) {
+            streamController.enqueue({ type: "text-start", id: "t0" });
+            streamController.enqueue({ type: "text-delta", id: "t0", delta: "partial" });
+          },
+          cancel() { /* the SDK cancels the underlying stream once its signal fires */ },
+        }),
+        };
+      },
+    });
+    const onEnd = vi.fn();
+    const onError = vi.fn();
+    const parts: ChatPart[] = [];
+    const handle = webChatTransport().stream(request({ model }), {
+      onPart: (part) => parts.push(part),
+      onEnd,
+      onError,
+    });
+    await vi.waitFor(() => expect(parts).toHaveLength(1));
+    handle.detach();
+    await handle.done;
+    expect(signalSeenBySdk?.aborted).toBe(true);
+    expect(parts).toEqual([{ type: "text", text: "partial" }]);
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("reports a provider error as a ChatError and never calls onEnd", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          start(streamController) {
+            streamController.enqueue({ type: "error", error: new Error("upstream exploded") });
+          },
+        }),
+      }),
+    });
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+    await webChatTransport().stream(request({ model }), { onPart: () => {}, onEnd, onError }).done;
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0][0]).toBeInstanceOf(ChatError);
+    expect(onError.mock.calls[0][0].message).toContain("upstream exploded");
+  });
+});
+
+describe("desktopChatTransport", () => {
+  type Listener = (event: { payload: LocalChatChunk }) => void;
+
+  function harness(reply = "Full reply") {
+    const calls: Array<[string, unknown]> = [];
+    const listeners = new Map<string, Listener>();
+    const unlisten = vi.fn();
+    const invoke = vi.fn(async (cmd: string, args?: unknown) => {
+      calls.push([cmd, args]);
+      return reply;
+    });
+    const listen = vi.fn(async (event: string, handler: Listener) => {
+      listeners.set(event, handler);
+      return unlisten;
+    });
+    const emit = (chunk: LocalChatChunk) => listeners.get("local-chat-chunk")?.({ payload: chunk });
+    return { calls, invoke, listen, unlisten, emit };
+  }
+
+  const base = () => ({
+    threadId: "t1",
+    messages: [msg("u1", "user", "first"), msg("a1", "assistant", "answer"), msg("u2", "user", "second")],
+    moduleId: "attention",
+    context: { moduleTitle: "Attention", mode: "plain", objectives: ["Read an attention pattern"], currentStep: "Compare keys", stateJson: "{\"head\":3}" },
+    model: new MockLanguageModelV4(),
+    providerId: "openai" as const,
+    modelId: "gpt-5.6-terra",
+  });
+
+  it("maps the request to the exact CloudChatRequest the Rust side deserialises", async () => {
+    const h = harness();
+    await desktopChatTransport(h.invoke as never, h.listen as never).stream(base(), { onPart: () => {}, onEnd: () => {}, onError: vi.fn() }).done;
+    expect(h.calls).toHaveLength(1);
+    const [cmd, args] = h.calls[0];
+    expect(cmd).toBe("cloud_chat");
+    const request = (args as { request: Record<string, unknown> }).request;
+    expect(Object.keys(request).sort()).toEqual(
+      ["baseUrl", "currentStep", "history", "maxReplyTokens", "message", "mode", "model", "moduleTitle", "objectives", "provider", "requestId", "stateJson", "systemPrompt"].sort(),
+    );
+    expect(request.provider).toBe("openai");
+    expect(request.model).toBe("gpt-5.6-terra");
+    expect(request.baseUrl).toBeNull();
+    expect(request.moduleTitle).toBe("Attention");
+    expect(request.mode).toBe("plain");
+    expect(request.objectives).toEqual(["Read an attention pattern"]);
+    expect(request.currentStep).toBe("Compare keys");
+    expect(request.stateJson).toBe('{"head":3}');
+    expect(request.message).toBe("second");
+    expect(request.history).toEqual([
+      { role: "user", content: "first" },
+      { role: "assistant", content: "answer" },
+    ]);
+    expect(request.maxReplyTokens).toBe(800);
+    expect(request.systemPrompt).toBeNull();
+    expect(typeof request.requestId).toBe("string");
+    expect((request.requestId as string).length).toBeGreaterThan(10);
+    expect(h.listen).toHaveBeenCalledWith("local-chat-chunk", expect.any(Function));
+  });
+
+  it("streams chunks with the matching requestId as text parts and ends with the full reply", async () => {
+    const h = harness("Hello world");
+    const parts: ChatPart[] = [];
+    const ended: { message?: ChatMessage } = {};
+    const handle = desktopChatTransport(h.invoke as never, h.listen as never).stream(base(), {
+      onPart: (part) => parts.push(part),
+      onEnd: (message) => { ended.message = message; },
+      onError: vi.fn(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const requestId = (h.calls[0][1] as { request: { requestId: string } }).request.requestId;
+    h.emit({ requestId, content: "Hel", done: false });
+    h.emit({ requestId: "someone-elses-request", content: "INTRUDER", done: false });
+    h.emit({ requestId, content: "lo", done: false });
+    await handle.done;
+    expect(parts).toEqual([{ type: "text", text: "Hel" }, { type: "text", text: "lo" }]);
+    expect(ended.message?.parts).toEqual([{ type: "text", text: "Hello world" }]);
+    expect(ended.message?.status).toBe("complete");
+    expect(h.unlisten).toHaveBeenCalled();
+  });
+
+  it("ignores a chunk that arrives after detach and still settles without onEnd", async () => {
+    const h = harness();
+    let resolveInvoke!: (value: string) => void;
+    const original = h.invoke.getMockImplementation()!;
+    h.invoke.mockImplementation((cmd: string, args?: unknown) => {
+      original(cmd, args); // keep recording the call so the test can read the requestId
+      return new Promise<string>((resolve) => { resolveInvoke = resolve; });
+    });
+    const parts: ChatPart[] = [];
+    const onEnd = vi.fn();
+    const handle = desktopChatTransport(h.invoke as never, h.listen as never).stream(base(), {
+      onPart: (part) => parts.push(part),
+      onEnd,
+      onError: vi.fn(),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const requestId = (h.calls[0][1] as { request: { requestId: string } }).request.requestId;
+    h.emit({ requestId, content: "before", done: false });
+    handle.detach();
+    h.emit({ requestId, content: "after", done: false });
+    resolveInvoke("late full reply");
+    await handle.done;
+    expect(parts).toEqual([{ type: "text", text: "before" }]);
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces an invoke rejection as onError and unsubscribes", async () => {
+    const h = harness();
+    h.invoke.mockRejectedValue(new Error("No key is stored for this provider."));
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+    await desktopChatTransport(h.invoke as never, h.listen as never).stream(base(), { onPart: () => {}, onEnd, onError }).done;
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0][0]).toBeInstanceOf(ChatError);
+    expect(h.unlisten).toHaveBeenCalled();
+  });
+});
+

@@ -24,3 +24,11 @@ export {
   webSlotModels,
 } from "./provider-config";
 export type { ModelSlot, ProviderConfigStore, SlotModel, SlotModels } from "./provider-config";
+export { chatTransport, desktopChatTransport, webChatTransport } from "./chat-transport";
+export type {
+  ChatContext,
+  ChatRequest,
+  ChatStreamCallbacks,
+  ChatStreamHandle,
+  ChatTransport,
+} from "./chat-transport";
