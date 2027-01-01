@@ -1,6 +1,6 @@
 import type { CourseCardInfo, CoursePackage, Issue } from "./types";
 // @ts-expect-error — untyped ESM script shared with `npm run check:modules`
-import { labSurfaceLabels } from "../../../scripts/lib/lab-surfaces.mjs";
+import { labSurfaceLabels } from "../../../scripts/lib/lab-surface-labels.mjs";
 
 /**
  * The lab-card rules `scripts/check-modules.mjs` and `src/modules/card-info.test.ts` enforce on

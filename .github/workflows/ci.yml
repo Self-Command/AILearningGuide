@@ -41,6 +41,11 @@ jobs:
       - name: Static checks
         run: npm run check:version && npm run check:modules && npm run check:readability && npm run check:search && npm run check:licenses && npm run check:assets && npm run typecheck
 
+      # Vitest runs under Node and resolves `node:fs` imports that the browser bundle cannot.
+      # A script pulled into `src/` by mistake builds nowhere — this step is what catches it.
+      - name: Production build
+        run: npm run build
+
       # The module tests render every lab at every step; a few of them need more than the
       # 5 s default under a loaded runner. Give the whole run a generous per-test ceiling so a
       # slow machine does not read as a regression.

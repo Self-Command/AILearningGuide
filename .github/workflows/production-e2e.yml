@@ -1,0 +1,66 @@
+name: Production acceptance
+
+# Builds the real production bundle, serves it, and drives a headless Chromium through the
+# learner's journey with a real model key. Every milestone is screenshotted and uploaded as an
+# artifact so the run can be reviewed as evidence, not just as a green check.
+#
+# The key lives in the repository secret `DEEPSEEK_API_KEY`; it is passed to the browser session
+# through the environment and never written to a file, a log, or the repository.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accept:
+    name: Build, serve, and drive the real UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the production bundle
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the production acceptance suite
+        env:
+          E2E_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          E2E_PROVIDER: deepseek
+          E2E_MODEL: deepseek-chat
+        run: npx playwright test
+
+      - name: Upload the screenshots as acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-screenshots
+          path: e2e-output/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: warn
+          retention-days: 30

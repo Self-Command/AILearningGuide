@@ -1,6 +1,6 @@
 import type { CoursePackage, ExplanationMode, Issue } from "./types";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
-import { BANDS, measure } from "../../../scripts/readability.mjs";
+import { BANDS, measure } from "../../../scripts/lib/readability-core.mjs";
 
 const MODES: ReadonlyArray<ExplanationMode> = ["standard", "plain", "simple"];
 const LESSON_ROLES = ["overview", "mechanism", "lab", "limits", "next"];
@@ -134,7 +134,7 @@ function readabilityIssues(pkg: CoursePackage, mode: ExplanationMode): Issue[] {
 
 /**
  * The lesson rules `scripts/check-modules.mjs` enforces per reading mode, plus the readability
- * bands `scripts/readability.mjs --check` enforces for Simple and Plain.
+ * bands `scripts/lib/readability-core.mjs --check` enforces for Simple and Plain.
  */
 export function lessonIssues(pkg: CoursePackage): Issue[] {
   const issues: Issue[] = [];

@@ -3,7 +3,7 @@ import type { CourseCardInfo } from "@app/lib/course-validator/types";
 import { bundleJsx, initBundler } from "@app/sandbox/bundler";
 import { CoursewareFrame } from "@app/sandbox/CoursewareFrame";
 // @ts-expect-error — untyped ESM script shared with `npm run check:modules` (same import as `cards.ts`)
-import { labSurfaceLabels } from "../../../scripts/lib/lab-surfaces.mjs";
+import { labSurfaceLabels } from "../../../scripts/lib/lab-surface-labels.mjs";
 
 /**
  * The generated lab, running for real: the JSX is bundled in the browser by the stage-0

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — untyped ESM script
-import { BANDS, measure } from "../../../scripts/readability.mjs";
+import { BANDS, measure } from "../../../scripts/lib/readability-core.mjs";
 import { makePackage } from "./test-helpers";
 
 describe("makePackage", () => {

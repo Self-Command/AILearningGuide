@@ -1,6 +1,6 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
-import { BANDS, measure } from "../../../scripts/readability.mjs";
+import { BANDS, measure } from "../../../scripts/lib/readability-core.mjs";
 import type { ExplanationMode, Issue } from "@app/lib/course-validator/types";
 import { SectionSchema } from "../schemas";
 import { generateStructured } from "../structured";
