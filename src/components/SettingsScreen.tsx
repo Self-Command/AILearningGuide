@@ -1,7 +1,6 @@
 import {
   Accessibility,
   Check,
-  Cloud,
   Database,
   Eye,
   FileJson,
@@ -11,14 +10,13 @@ import {
   Palette,
   Play,
   RotateCcw,
-  ChevronDown,
   ShieldCheck,
-  SlidersHorizontal,
   Sun,
   Type,
   Upload,
 } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { ModelPicker } from "@app/chat/ui/ModelPicker";
 import { fontScaleForStep, useAppStore } from "@app/store/app-store";
 import { CloudModelSettings } from "./CloudModelSettings";
 import { CloudProviderSettings } from "./CloudProviderSettings";
@@ -32,14 +30,10 @@ const tabs = [
   ["accessibility", "Accessibility", Accessibility],
   ["explanations", "Explanation mode", Type],
   ["local", "Local model", Laptop],
-  ["cloud", "Connection", Cloud],
-  ["cloud-model", "Model settings", SlidersHorizontal],
+  ["connection", "AI connection", ShieldCheck],
   ["data", "Data", Database],
   ["about", "About", Info],
 ] as const;
-
-/** Sub-sections listed under the "Cloud providers" heading in the menu. */
-const cloudTabs = new Set<string>(["cloud", "cloud-model"]);
 
 function SettingRow({
   title,
@@ -88,9 +82,6 @@ export function SettingsScreen() {
   const tab = store.settingsTab;
   const setTab = store.setSettingsTab;
   const [dataStatus, setDataStatus] = useState("");
-  const [cloudOpen, setCloudOpen] = useState(false);
-  // The cloud sub-sections stay visible while one of them is the open page.
-  const cloudExpanded = cloudOpen || cloudTabs.has(tab);
   const importRef = useRef<HTMLInputElement>(null);
 
   const exportData = () => {
@@ -137,37 +128,11 @@ export function SettingsScreen() {
       <div className="settings-layout">
         <nav className="settings-tabs" aria-label="Settings sections">
           {tabs.map(([id, label, Icon]) => {
-            if (id === "cloud") {
-              return (
-                <Fragment key={id}>
-                  <button
-                    type="button"
-                    className="settings-tabs-parent"
-                    aria-expanded={cloudExpanded}
-                    onClick={() => setCloudOpen(!cloudExpanded)}
-                  >
-                    <Cloud /><span>Cloud providers</span>
-                    <ChevronDown className={cloudExpanded ? "is-open" : ""} aria-hidden="true" />
-                  </button>
-                  {cloudExpanded && (
-                    <button
-                      type="button"
-                      className={["is-nested", tab === id ? "is-active" : ""].join(" ").trim()}
-                      aria-current={tab === id ? "page" : undefined}
-                      onClick={() => setTab(id)}
-                    >
-                      <Icon /><span>{label}</span>
-                    </button>
-                  )}
-                </Fragment>
-              );
-            }
-            if (cloudTabs.has(id) && !cloudExpanded) return null;
             return (
               <button
                 key={id}
                 type="button"
-                className={[cloudTabs.has(id) ? "is-nested" : "", tab === id ? "is-active" : ""].join(" ").trim()}
+                className={tab === id ? "is-active" : ""}
                 aria-current={tab === id ? "page" : undefined}
                 onClick={() => setTab(id)}
               >
@@ -286,17 +251,21 @@ export function SettingsScreen() {
             </>
           )}
 
-          {tab === "cloud" && (
+          {tab === "connection" && (
             <>
-              <SectionHeading title="Connection" description="Choose a provider and model, then test your key before it goes in the OS keychain." />
+              <SectionHeading
+                title="AI connection"
+                description="Choose a provider, store its key, discover the models it offers, and pick which model each job uses. The local model has its own page."
+              />
               <CloudProviderSettings />
-              <p className="privacy-note"><ShieldCheck /> Keys never enter SQLite, local exports, logs, or frontend persistence.</p>
-            </>
-          )}
-
-          {tab === "cloud-model" && (
-            <>
-              <SectionHeading title="Model settings" description="How long a cloud reply may be, and the instructions the topic guide follows." />
+              <p className="privacy-note">
+                <ShieldCheck /> Keys never enter SQLite, local exports, logs, or frontend persistence. On the web they live in this browser's local storage.
+              </p>
+              <SectionHeading title="Models" description="Each job can use a different provider and model. Pick from the discovered list or enter a model ID by hand." />
+              <ModelPicker slot="chat" />
+              <ModelPicker slot="generate" />
+              <ModelPicker slot="review" />
+              <SectionHeading title="Reply settings" description="How long a cloud reply may be, and the instructions the topic guide follows." />
               <CloudModelSettings />
             </>
           )}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { navigateToSearchHit } from "./navigate";
+import { asSettingsTab, navigateToSearchHit } from "./navigate";
 import type { SearchHit } from "./types";
 
 function hit(partial: Partial<SearchHit> & Pick<SearchHit, "id" | "kind" | "title">): SearchHit {
@@ -38,6 +38,14 @@ function storeSpy() {
 }
 
 describe("search navigation", () => {
+  it("maps the legacy cloud tab ids to the unified connection tab", () => {
+    expect(asSettingsTab("cloud")).toBe("connection");
+    expect(asSettingsTab("cloud-model")).toBe("connection");
+    expect(asSettingsTab("local")).toBe("local");
+    expect(asSettingsTab("connection")).toBe("connection");
+    expect(asSettingsTab("nonsense")).toBeNull();
+  });
+
   it("opens a glossary term in the matching lab", () => {
     const store = storeSpy();
     navigateToSearchHit(
@@ -71,7 +79,8 @@ describe("search navigation", () => {
         settingsTab: "cloud",
       }),
     );
-    expect(store.setSettingsTab).toHaveBeenCalledWith("cloud");
+    // A stale index document still names the old tab; the mapping lands on the unified page.
+    expect(store.setSettingsTab).toHaveBeenCalledWith("connection");
     expect(store.setView).toHaveBeenCalledWith("settings");
 
     navigateToSearchHit(

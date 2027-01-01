@@ -7,14 +7,25 @@ const settingsTabs: SettingsTab[] = [
   "accessibility",
   "explanations",
   "local",
-  "cloud",
-  "cloud-model",
+  "connection",
   "data",
   "about",
 ];
 
+/**
+ * Tab ids that earlier builds shipped. The packaged search index is built once per release, so a
+ * document written before the cloud pages merged into "connection" still names `cloud`; the
+ * mapping keeps those hits landing on the right page instead of the default tab.
+ */
+const legacySettingsTabs: Record<string, SettingsTab> = {
+  cloud: "connection",
+  "cloud-model": "connection",
+};
+
 export function asSettingsTab(value: string | null | undefined): SettingsTab | null {
-  return value && settingsTabs.includes(value as SettingsTab) ? (value as SettingsTab) : null;
+  if (!value) return null;
+  const mapped = legacySettingsTabs[value] ?? value;
+  return settingsTabs.includes(mapped as SettingsTab) ? (mapped as SettingsTab) : null;
 }
 
 interface SearchNavigation {

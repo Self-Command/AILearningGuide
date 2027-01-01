@@ -261,7 +261,7 @@ describe("step 2: the optional guide", () => {
     toStep(1);
     press("Open Cloud providers settings");
     expect(state().view).toBe("settings");
-    expect(state().settingsTab).toBe("cloud");
+    expect(state().settingsTab).toBe("connection");
   });
 });
 

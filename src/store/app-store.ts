@@ -37,8 +37,7 @@ export type SettingsTab =
   | "accessibility"
   | "explanations"
   | "local"
-  | "cloud"
-  | "cloud-model"
+  | "connection"
   | "data"
   | "about";
 

@@ -17,7 +17,7 @@ import { explanationModeLabel, explanationModes, type ExplanationMode } from "@a
 import { shouldShowOnboarding } from "@app/store/onboarding";
 import { palettes, Switch } from "./AccessibilityPopover";
 
-type GuideDestination = "local" | "cloud";
+type GuideDestination = "local" | "connection";
 
 const steps = [
   { id: "modes", title: "Pick your level" },
@@ -29,7 +29,7 @@ const lastStep = steps.length - 1;
 
 const destinationLabel: Record<GuideDestination, string> = {
   local: "Local model",
-  cloud: "Cloud providers",
+  connection: "Cloud providers",
 };
 
 /** One short line per level. The example under the cards shows the rest. */
@@ -320,8 +320,8 @@ function GuideStep({
           {destination === "local" && <Check />}
           Take me to Local model settings when I finish
         </button>
-        <button type="button" aria-pressed={destination === "cloud"} onClick={() => onToggle("cloud")}>
-          {destination === "cloud" && <Check />}
+        <button type="button" aria-pressed={destination === "connection"} onClick={() => onToggle("connection")}>
+          {destination === "connection" && <Check />}
           Take me to Cloud provider settings when I finish
         </button>
         <button type="button" className="onboarding-setup__skip" onClick={onSkip}>

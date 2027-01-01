@@ -12,7 +12,7 @@ const state = () => useAppStore.getState();
 let container: HTMLDivElement;
 let root: Root;
 
-const mount = (tab: "about" | "data") => {
+const mount = (tab: "about" | "data" | "connection") => {
   useAppStore.setState({ settingsTab: tab, view: "settings" });
   act(() => {
     root.render(createElement(SettingsScreen));
@@ -60,6 +60,29 @@ describe("Settings > About", () => {
     expect(container.querySelector("#licences-title")!.textContent).toBe("Licences and attributions");
     expect(container.textContent).toContain("Copyright © 2026 Discover AI contributors");
     expect(container.querySelector(".licence-entry")).not.toBeNull();
+  });
+});
+
+describe("Settings > Connection", () => {
+  it("lists the connection tab and keeps the local-model tab separate", () => {
+    mount("connection");
+    const labels = Array.from(container.querySelectorAll<HTMLButtonElement>(".settings-tabs button")).map((button) =>
+      button.textContent?.trim(),
+    );
+    expect(labels.some((label) => label === "AI connection")).toBe(true);
+    expect(labels.some((label) => label === "Local model")).toBe(true);
+    expect(labels.some((label) => label === "Model settings")).toBe(false);
+  });
+
+  it("renders the provider editor and the three model slots", async () => {
+    mount("connection");
+    expect(container.textContent).toContain("Chat");
+    expect(container.textContent).toContain("Course generation");
+    expect(container.textContent).toContain("Review");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelectorAll(".model-picker").length).toBeGreaterThanOrEqual(3);
   });
 });
 
