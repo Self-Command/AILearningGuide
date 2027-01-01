@@ -21,8 +21,10 @@ import { ChatError, classifyTransportError } from "@app/chat/errors";
 import { contextSystemPrompt } from "@app/chat/prompt";
 import type { ChatMessage, ChatPart } from "@app/chat/types";
 import type { ApprovalGate, ToolContext, ToolDefinition, ToolResult } from "@app/chat/tools/types";
+import { runToolLoop, toolPreamble, type LoopTurn } from "@app/chat/tools/loop";
 import { DEFAULT_MAX_REPLY_TOKENS } from "@app/lib/cloud-providers";
 import { isDesktop } from "./detect";
+import { TEMPLATE } from "@app/chat/prompt";
 
 export interface ChatContext {
   moduleTitle: string;
@@ -274,7 +276,37 @@ interface CloudChatRequest {
   message: string;
   history: Array<{ role: "user" | "assistant"; content: string }>;
   maxReplyTokens: number;
-  systemPrompt: null;
+  systemPrompt: string | null;
+}
+
+/** Builds the Rust-side request for one model turn of the Desktop tool loop (ruling #1 on the prompt). */
+function cloudRequestFor(
+  request: ChatRequest,
+  turns: ReadonlyArray<LoopTurn>,
+  requestId: string,
+  withTools: boolean,
+): CloudChatRequest {
+  const last = turns[turns.length - 1];
+  const history = turns.slice(0, -1).slice(-8);
+  return {
+    requestId,
+    provider: request.providerId,
+    model: request.modelId,
+    baseUrl: null,
+    moduleTitle: request.context?.moduleTitle ?? "",
+    mode: request.context?.mode ?? "standard",
+    objectives: request.context?.objectives ?? [],
+    currentStep: request.context?.currentStep ?? "",
+    stateJson: request.context?.stateJson ?? "{}",
+    message: last?.content ?? "",
+    history: history.map((turn) => ({ role: turn.role, content: turn.content })),
+    maxReplyTokens: DEFAULT_MAX_REPLY_TOKENS,
+    // Ruling #1: the template first, the tool preamble after it. Rust replaces its default template
+    // with this string and then renders the `{…}` placeholders into it; because it truncates from
+    // the tail at 4,000 chars, putting the preamble last means truncation can only clip tool
+    // descriptions, never the lab context. No tools → `null`, exactly as before.
+    systemPrompt: withTools ? `${TEMPLATE}\n\n${toolPreamble(request.tools ?? [])}` : null,
+  };
 }
 
 export function desktopChatTransport(invokeFn: InvokeFn, listenFn: ListenFn): ChatTransport {
@@ -283,24 +315,11 @@ export function desktopChatTransport(invokeFn: InvokeFn, listenFn: ListenFn): Ch
       const requestId = newRequestId();
       const lastUser = [...request.messages].reverse().find((message) => message.role === "user");
       const prior = request.messages.slice(0, lastUser ? request.messages.indexOf(lastUser) : 0);
-      const cloudRequest: CloudChatRequest = {
-        requestId,
-        provider: request.providerId,
-        model: request.modelId,
-        baseUrl: null,
-        moduleTitle: request.context?.moduleTitle ?? "",
-        mode: request.context?.mode ?? "standard",
-        objectives: request.context?.objectives ?? [],
-        currentStep: request.context?.currentStep ?? "",
-        stateJson: request.context?.stateJson ?? "{}",
-        message: lastUser ? textOfParts(lastUser.parts) : "",
-        history: prior.slice(-8).map((message) => ({
+      const turnsOf = (messages: ReadonlyArray<ChatMessage>): LoopTurn[] =>
+        messages.slice(-8).map((message) => ({
           role: message.role === "assistant" ? "assistant" : "user",
           content: textOfParts(message.parts),
-        })),
-        maxReplyTokens: DEFAULT_MAX_REPLY_TOKENS,
-        systemPrompt: null,
-      };
+        }));
 
       let detached = false;
       let settled = false;
@@ -314,6 +333,70 @@ export function desktopChatTransport(invokeFn: InvokeFn, listenFn: ListenFn): Ch
         resolveDone();
       };
       const parts: ChatPart[] = [];
+      const toolAbort = new AbortController();
+      if (request.abortSignal) {
+        if (request.abortSignal.aborted) toolAbort.abort();
+        else request.abortSignal.addEventListener("abort", () => toolAbort.abort(), { once: true });
+      }
+
+      if (request.tools?.length) {
+        // Desktop tool loop (text protocol). Only the FINAL reply is streamed as a part: the
+        // intermediate replies carry `<tool_call>` markup the learner should never see. Late
+        // `local-chat-chunk` events still arrive for every step; they are ignored here and the
+        // final text is emitted once, whole.
+        const approval = request.approval ?? defaultApproval;
+        const ctx: ToolContext = { threadId: request.threadId, moduleId: request.moduleId, signal: toolAbort.signal, approval };
+        const question = lastUser ? textOfParts(lastUser.parts) : "";
+        const priorTurns: LoopTurn[] = turnsOf(prior);
+        const run = runToolLoop({
+          question,
+          tools: request.tools,
+          ctx,
+          callModel: async (turns) => {
+            const stepRequest = cloudRequestFor(request, [...priorTurns, ...turns], newRequestId(), true);
+            return invokeFn<string>("cloud_chat", { request: stepRequest });
+          },
+        });
+        void run.then(
+          ({ final }) => {
+            if (detached) {
+              settle();
+              return;
+            }
+            if (final) callbacks.onPart({ type: "text", text: final });
+            callbacks.onEnd(finalAssistantMessage(request, final ? [{ type: "text", text: final }] : []));
+            settle();
+          },
+          (error) => {
+            if (!detached) callbacks.onError(classifyTransportError(error));
+            settle();
+          },
+        );
+        return {
+          detach: () => {
+            detached = true;
+            toolAbort.abort();
+            settle();
+          },
+          done,
+        };
+      }
+
+      const cloudRequest: CloudChatRequest = {
+        requestId,
+        provider: request.providerId,
+        model: request.modelId,
+        baseUrl: null,
+        moduleTitle: request.context?.moduleTitle ?? "",
+        mode: request.context?.mode ?? "standard",
+        objectives: request.context?.objectives ?? [],
+        currentStep: request.context?.currentStep ?? "",
+        stateJson: request.context?.stateJson ?? "{}",
+        message: lastUser ? textOfParts(lastUser.parts) : "",
+        history: turnsOf(prior),
+        maxReplyTokens: DEFAULT_MAX_REPLY_TOKENS,
+        systemPrompt: null,
+      };
 
       void listenFn<LocalChatChunk>("local-chat-chunk", ({ payload }) => {
         if (detached || payload.requestId !== requestId || !payload.content) return;

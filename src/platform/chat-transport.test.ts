@@ -401,5 +401,73 @@ describe("desktopChatTransport", () => {
     expect(onError.mock.calls[0][0]).toBeInstanceOf(ChatError);
     expect(h.unlisten).toHaveBeenCalled();
   });
+
+  describe("with tools (text-protocol loop)", () => {
+    const pingTool = (execute: ToolDefinition["execute"]): ToolDefinition => ({
+      name: "web_search",
+      description: "Search the web",
+      inputSchema: z.object({ query: z.string() }),
+      needsApproval: false,
+      execute,
+      timeoutMs: 1_000,
+    });
+
+    it("sends TEMPLATE + tool preamble as the systemPrompt and loops until a plain reply", async () => {
+      const h = harness();
+      h.invoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        h.calls.push([cmd, args]);
+        const request = (args as { request: { message: string } }).request;
+        return request.message.includes("<tool_result>")
+          ? "Attention is a weighted sum."
+          : '<tool_call>{"name":"web_search","arguments":{"query":"attention"}}</tool_call>';
+      });
+      const execute = vi.fn(async () => ({ text: "Search results here" }));
+      const onPart = vi.fn();
+      const onEnd = vi.fn();
+      await desktopChatTransport(h.invoke as never, h.listen as never)
+        .stream({ ...base(), tools: [pingTool(execute)] }, { onPart, onEnd, onError: vi.fn() })
+        .done;
+
+      expect(h.calls).toHaveLength(2);
+      const first = (h.calls[0][1] as { request: Record<string, unknown> }).request;
+      const second = (h.calls[1][1] as { request: Record<string, unknown> }).request;
+      // Ruling #1: the template comes first, the preamble after — so Rust's 4k tail truncation can
+      // never clip the lab context.
+      expect(first.systemPrompt).toBeTypeOf("string");
+      const prompt = first.systemPrompt as string;
+      expect(prompt.startsWith('You are the topic guide for the learning module "{module_title}".')).toBe(true);
+      expect(prompt.indexOf("Available tools:")).toBeGreaterThan(prompt.indexOf("Current live interactive state:"));
+      expect(prompt).toContain("- web_search: Search the web (input: query)");
+      // Only the final reply is streamed as a part; the intermediate reply carries tool markup.
+      expect(onPart).toHaveBeenCalledTimes(1);
+      expect(onPart.mock.calls[0][0]).toEqual({ type: "text", text: "Attention is a weighted sum." });
+      expect(onEnd).toHaveBeenCalledOnce();
+      expect(execute).toHaveBeenCalledTimes(1);
+      // Ruling #2: the second call's history alternates user/assistant; the tool result is its own
+      // user turn following the assistant's tool-call reply.
+      // The earlier conversation (`first` / `answer`) precedes the question; the loop's turns follow.
+      expect(second.history).toEqual([
+        { role: "user", content: "first" },
+        { role: "assistant", content: "answer" },
+        { role: "user", content: "second" },
+        { role: "assistant", content: '<tool_call>{"name":"web_search","arguments":{"query":"attention"}}</tool_call>' },
+      ]);
+      expect(second.message).toContain("<tool_result>");
+      expect(second.message).toContain('"ok":true');
+      expect(second.message).toContain("Search results here");
+      for (let i = 1; i < (second.history as Array<{ role: string }>).length; i += 1) {
+        const history = second.history as Array<{ role: string }>;
+        expect(history[i].role === "user" && history[i - 1].role === "user").toBe(false);
+      }
+    });
+
+    it("leaves the request byte-identical to today when no tools are registered", async () => {
+      const h = harness();
+      await desktopChatTransport(h.invoke as never, h.listen as never).stream(base(), { onPart: () => {}, onEnd: () => {}, onError: vi.fn() }).done;
+      const request = (h.calls[0][1] as { request: Record<string, unknown> }).request;
+      expect(request.systemPrompt).toBeNull();
+      expect(request.message).toBe("second");
+    });
+  });
 });
 

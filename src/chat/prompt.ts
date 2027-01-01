@@ -17,7 +17,12 @@ export interface ChatContext {
   stateJson: string;
 }
 
-const TEMPLATE = [
+/**
+ * Exported so the Desktop transport can compose `TEMPLATE + toolPreamble` for Rust. Rust replaces
+ * its own template with whatever `systemPrompt` it receives (then renders the `{…}` placeholders
+ * into it), so the TS side must send the whole template, never a bare tool preamble.
+ */
+export const TEMPLATE = [
   'You are the topic guide for the learning module "{module_title}".',
   "Stay within this module. If the learner asks about another subject, briefly redirect them.",
   "{explanation_style} Be concise, accurate, and distinguish the toy visualization from real models.",
