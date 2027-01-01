@@ -55,3 +55,4 @@ Task 10: complete (commits 64a183d..30da02b, review clean after 1 fix round)
 Final review: fix wave dispatched (single implementer).
 Final review: fix wave ea55691 — re-review Clean (shared parseRegenerateTarget; store parses before the pipeline; unresolvable targets fail fast; UI/tool/tests converge).
 === STAGE 5B COMPLETE — branch feat/course-studio @ ea55691, 18 commits. Ready for merge. ===
+Regression fix (f6126b6) + root-cause fix (f8df408): esbuild-wasm is now lazy-loaded and its realm swap wraps only initBundler()/build(); the global vitest.setup.ts is gone; ONNX canaries green (82/82); ChatPanel/App.onboarding green; full suite = 13 failures, ALL in the known baseline set (scenes timeouts 2-5 fluctuate + 8 CPU-float/timeout). No file this branch touches fails.
