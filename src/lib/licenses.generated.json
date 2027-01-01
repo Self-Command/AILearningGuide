@@ -163,6 +163,27 @@
       "basis": "license field and LICENSE file of the installed package"
     },
     {
+      "id": "npm:idb",
+      "package": "idb",
+      "name": "idb",
+      "version": "8.0.4",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Stores chat threads and messages in the browser's IndexedDB on the web build.",
+      "licence": "ISC",
+      "textIds": [
+        "ISC"
+      ],
+      "copyright": [
+        "Copyright (c) 2018 Jake Archibald"
+      ],
+      "holder": "Jake Archibald",
+      "url": "https://github.com/jakearchibald/idb",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
       "id": "npm:lucide-react",
       "package": "lucide-react",
       "name": "Lucide",

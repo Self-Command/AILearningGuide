@@ -40,6 +40,15 @@
       ],
       "url": "https://github.com/evanw/esbuild"
     },
+    "idb": {
+      "displayName": "idb",
+      "group": "runtime",
+      "usedFor": "Stores chat threads and messages in the browser's IndexedDB on the web build.",
+      "copyright": [
+        "Copyright (c) 2018 Jake Archibald"
+      ],
+      "url": "https://github.com/jakearchibald/idb"
+    },
     "lucide-react": {
       "displayName": "Lucide",
       "group": "libraries",

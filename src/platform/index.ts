@@ -15,3 +15,5 @@ export type {
 } from "./local-runtime";
 export { desktopWindowChrome, webWindowChrome, windowChrome } from "./window-chrome";
 export type { ChromeWindow, WindowChrome } from "./window-chrome";
+export { chatRepository, desktopChatRepository, webChatRepository } from "./chat-repository";
+export type { ChatRepository } from "./chat-repository";
