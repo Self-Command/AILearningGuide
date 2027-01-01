@@ -23,6 +23,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { LocalChatChunk } from "@app/lib/local-ai";
+import { localRuntime } from "@app/platform";
 import type { LabScene, ModuleState } from "@app/module-sdk";
 import { CardInfoProvider, checkpointQuestions } from "@app/module-sdk";
 import type { RegisteredModule } from "@app/modules/registry";
@@ -86,7 +87,7 @@ function GuidePanel({
   const maxReplyTokens = useAppStore((state) => state.maxReplyTokens);
   const systemPrompt = useAppStore((state) => state.systemPrompt);
   const localModelReady = useAppStore((state) => state.localModelReady);
-  const desktop = Boolean(window.__TAURI_INTERNALS__);
+  const desktop = localRuntime().desktop;
   const mode = useAppStore((state) => state.mode);
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -104,9 +105,10 @@ function GuidePanel({
   }, [messages]);
 
   useEffect(() => {
-    if (!window.__TAURI_INTERNALS__) return;
+    if (!desktop) return;
     let disposed = false;
     let removeListener: (() => void) | undefined;
+    // stage 3: chat repository / transport — streaming stays on the Tauri event bus for now.
     void listen<LocalChatChunk>("local-chat-chunk", ({ payload }) => {
       setMessages((current) =>
         current.map((message) =>
@@ -127,11 +129,12 @@ function GuidePanel({
       disposed = true;
       removeListener?.();
     };
-  }, []);
+  }, [desktop]);
 
   const persistExchange = (id: string, userMessage: string, reply: string, backend: string) => {
-    if (!window.__TAURI_INTERNALS__) return;
+    if (!desktop) return;
     const sessionId = `guide-${module.id}`;
+    // stage 3: chat repository / transport
     void invoke("upsert_chat_session", {
       session: {
         id: sessionId,
@@ -140,11 +143,13 @@ function GuidePanel({
         title: `${module.title} guide`,
       },
     })
+      // stage 3: chat repository / transport
       .then(() =>
         invoke("append_chat_message", {
           message: { id, sessionId, role: "user", content: userMessage },
         }),
       )
+      // stage 3: chat repository / transport
       .then(() =>
         invoke("append_chat_message", {
           message: { id: `${id}-reply`, sessionId, role: "assistant", content: reply },
@@ -185,6 +190,7 @@ function GuidePanel({
     if (inputRef.current) inputRef.current.style.height = "auto";
 
     if (useCloud) {
+      // stage 3: chat repository / transport
       void invoke<string>("cloud_chat", {
         request: {
           requestId: id,
@@ -210,8 +216,8 @@ function GuidePanel({
     }
 
     if (useLocalModel) {
-      void invoke<string>("local_chat", {
-        request: {
+      void localRuntime()
+        .localChat({
           requestId: id,
           moduleTitle: module.title,
           mode,
@@ -219,8 +225,7 @@ function GuidePanel({
           currentStep: module.steps[currentStep],
           stateJson: JSON.stringify(currentState),
           message,
-        },
-      })
+        })
         .then((reply) => finishReply(id, message, reply, "local"))
         .catch((error) => {
           finishReply(

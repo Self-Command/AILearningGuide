@@ -165,6 +165,11 @@ export function LocalModelSettings() {
 
   return (
     <div className="local-model-settings">
+      {!desktop && (
+        <p className="guide-notice" role="note">
+          The local model is only available in the desktop app.
+        </p>
+      )}
       <div className={`local-runtime-status local-runtime-status--${status.state}`}>
         <i className={status.serverRunning ? "is-running" : installed ? "is-ready" : ""} />
         <div>
@@ -209,16 +214,18 @@ export function LocalModelSettings() {
           </div>
         )}
 
-        {!installed && !installing && (
+        {!desktop && (
+          <div className="local-setup-action">
+            <span>Open the Tauri desktop app to install. Browser previews cannot write or launch local binaries.</span>
+          </div>
+        )}
+
+        {desktop && !installed && !installing && (
           <div className="local-setup-action">
             <button type="button" disabled={!desktop || busy} onClick={() => void install()}>
               <Download /> Download and set up
             </button>
-            <span>
-              {desktop
-                ? "One click installs the pinned engine and model, verifies both, then starts the private server."
-                : "Open the Tauri desktop app to install. Browser previews cannot write or launch local binaries."}
-            </span>
+            <span>One click installs the pinned engine and model, verifies both, then starts the private server.</span>
           </div>
         )}
 

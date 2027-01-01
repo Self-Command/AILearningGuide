@@ -46,4 +46,18 @@ describe("CloudProviderSettings on the web", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /remove key/i })).toBeTruthy());
     expect(vi.mocked(secretStore).mock.results[0]?.value.has).toHaveBeenCalledWith("openai");
   });
+
+  it("tells web users where their key is stored", async () => {
+    vi.mocked(secretStore).mockReturnValue({
+      set: vi.fn(),
+      get: vi.fn(async () => null),
+      delete: vi.fn(),
+      has: vi.fn(async () => false),
+    });
+    render(<CloudProviderSettings />);
+    const notice = screen.getAllByRole("note").find((el) => /Any script running in this browser/.test(el.textContent ?? ""));
+    expect(notice?.textContent).toBe(
+      "Keys are stored in this browser's local storage. Any script running in this browser can read them. The desktop app keeps keys in your system keychain.",
+    );
+  });
 });

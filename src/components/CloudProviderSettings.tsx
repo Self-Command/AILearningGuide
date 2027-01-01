@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { secretStore } from "@app/platform";
+import { isDesktop, secretStore } from "@app/platform";
 import {
   catalogModels,
   cloudProviders,
@@ -28,7 +28,9 @@ import {
 import { useAppStore } from "@app/store/app-store";
 import { SettingsSelect } from "./SettingsSelect";
 
-const desktop = () => Boolean(window.__TAURI_INTERNALS__);
+// Stage-3 debt: the connection-test branch still chooses between the Rust `test_provider_connection`
+// and the in-browser `testProviderInBrowser`. The helper stays; it no longer reads the Tauri global.
+const desktop = () => isDesktop();
 
 export function CloudProviderSettings() {
   const store = useAppStore();
@@ -196,6 +198,11 @@ export function CloudProviderSettings() {
 
   return (
     <div className="cloud-provider-settings">
+      {!desktop() && (
+        <p className="guide-notice" role="note">
+          Keys are stored in this browser's local storage. Any script running in this browser can read them. The desktop app keeps keys in your system keychain.
+        </p>
+      )}
       <div className={`provider-connection ${connected ? "is-ready" : ""}`}>
         <i className={connected ? "is-ready" : ""} />
         <div>
