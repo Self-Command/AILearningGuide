@@ -116,6 +116,16 @@ export function desktopUserCourseRepository(invokeFn: InvokeFn): UserCourseRepos
 
 let instance: UserCourseRepository | undefined;
 
+/**
+ * Rewrites the Desktop search index from the given documents (the Rust `user_index_rebuild`
+ * command replaces the file, so a removed course's documents cannot linger). The web build
+ * merges user documents in memory on every query and needs no index, so this is a no-op there.
+ */
+export async function rebuildUserSearchIndex(jsonDocs: string, invokeFn: InvokeFn | null = isDesktop() ? invoke as InvokeFn : null): Promise<void> {
+  if (!invokeFn) return;
+  await invokeFn<number>("user_index_rebuild", { jsonDocs });
+}
+
 /** The user course repository for the current platform, created on first use. */
 export function userCourseRepository(): UserCourseRepository {
   if (!instance) {

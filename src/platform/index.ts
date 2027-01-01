@@ -36,6 +36,7 @@ export { desktopMcp, mcp, mcpCallTool, mcpListTools, webMcp, MCP_TIMEOUT_SECONDS
 export type { Mcp, McpToolInfo } from "./mcp";
 export {
   desktopUserCourseRepository,
+  rebuildUserSearchIndex,
   userCourseRepository,
   webUserCourseRepository,
 } from "./user-course-repository";

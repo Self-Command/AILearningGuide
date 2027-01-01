@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import type { CoursePackage, Issue } from "@app/lib/course-validator/types";
 import { validateCourse } from "@app/lib/course-validator";
-import { chatRepository, userCourseRepository } from "@app/platform";
+import { chatRepository, rebuildUserSearchIndex, userCourseRepository } from "@app/platform";
 import { refreshModules } from "@app/modules/registry";
 import { useCourseStudioStore } from "@app/store/course-studio-store";
 import type { StudioIssue } from "@app/course-studio/types";
 import type { Provenance } from "@app/course-studio/types";
 import { cascadeUserCourse } from "@app/user-courses/cascade";
 import { installCourse, uninstallCourse, type InstallResult } from "@app/user-courses/install";
+import { allUserSearchDocuments } from "@app/user-courses/search";
 import { userCourses } from "@app/user-courses/registry-merge";
 import type { StoredCourse, UserCourseRepository } from "@app/user-courses/types";
 
@@ -33,6 +34,9 @@ export interface MyCoursesPanelDeps {
 export function defaultPanelDeps(): MyCoursesPanelDeps {
   const repository = userCourseRepository();
   const builtInSlugs = new Set(userCourses().map((course) => course.package.slug));
+  // Desktop keeps a file index that must be rewritten whenever a course is added or removed; the
+  // web build merges user documents in memory on each query, where the rebuild is a no-op.
+  const reindex = () => rebuildUserSearchIndex(JSON.stringify(allUserSearchDocuments()));
   return {
     repository,
     validate: (pkg) => validateCourse(pkg),
@@ -42,7 +46,9 @@ export function defaultPanelDeps(): MyCoursesPanelDeps {
         repository,
         nextOrdinal: () => ordinal,
         builtInSlugs,
-        indexUserCourse: () => undefined,
+        // The course is already written when this runs; a failure leaves it installed but
+        // unindexed, which the panel surfaces as a rebuild notice rather than a failed install.
+        indexUserCourse: () => reindex(),
         provenance: useCourseStudioStore.getState().state?.provenance ?? emptyProvenance(),
       });
     },
@@ -50,7 +56,7 @@ export function defaultPanelDeps(): MyCoursesPanelDeps {
       uninstallCourse(id, {
         repository,
         cascade: (courseId) => cascadeUserCourse(courseId, { chat: chatRepository() }),
-        removeFromIndex: () => undefined,
+        removeFromIndex: () => reindex(),
       }),
     refreshModules: refreshModules,
     studioPackage: () => {
