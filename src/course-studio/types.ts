@@ -74,7 +74,8 @@ export type StudioIssueCode =
   | "studio/prerequisite"
   | "studio/slug"
   | "studio/reference"
-  | "studio/schema";
+  | "studio/schema"
+  | "studio/import";
 
 export interface StudioIssue {
   code: StudioIssueCode;

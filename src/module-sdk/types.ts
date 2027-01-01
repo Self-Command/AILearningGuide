@@ -9,7 +9,8 @@ export type ModuleGroupId =
   | "building-with-models"
   | "frontiers"
   | "pretraining"
-  | "training-adapting";
+  | "training-adapting"
+  | "mine";
 export type ModuleState = Record<string, string | number | boolean | string[]>;
 
 export interface GlossaryTerm {

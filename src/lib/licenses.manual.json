@@ -49,6 +49,15 @@
       ],
       "url": "https://github.com/jakearchibald/idb"
     },
+    "jszip": {
+      "displayName": "jszip",
+      "group": "runtime",
+      "usedFor": "Packs a studio-built course into a zip for export and reads one back on import.",
+      "copyright": [
+        "Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso"
+      ],
+      "url": "https://github.com/Stuk/jszip"
+    },
     "@tauri-apps/plugin-opener": {
       "displayName": "Tauri opener plugin",
       "group": "runtime",

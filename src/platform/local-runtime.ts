@@ -10,6 +10,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import index from "../search/content-index.json";
+import { mergeSearchHits } from "../search/merge";
 import { searchDocuments } from "../search/query";
 import type { SearchHit, SearchIndexFile } from "../search/types";
 import { isDesktop } from "./detect";
@@ -218,7 +219,13 @@ export function desktopLocalRuntime(invokeFn: InvokeFn): LocalRuntime {
     async searchContent(query, limit) {
       try {
         const hits = await invokeFn<SearchHit[]>("search_content", { query, limit });
-        if (Array.isArray(hits)) return hits;
+        if (Array.isArray(hits)) {
+          // The user index is a separate, writable FTS file; a failure there must not hide the
+          // packaged hits, so it is asked for on its own and an empty answer is fine.
+          const userHits = await invokeFn<SearchHit[]>("search_user_content", { query, limit })
+            .catch(() => []);
+          return mergeSearchHits(hits, Array.isArray(userHits) ? userHits : [], limit);
+        }
       } catch {
         // The packaged FTS index is preferred; the bundled documents stay available as a fallback.
       }

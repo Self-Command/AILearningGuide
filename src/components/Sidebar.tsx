@@ -1,9 +1,10 @@
-import { ChevronDown, Github, Home, Moon, Settings, Sun, Waypoints } from "lucide-react";
+import { ChevronDown, Github, Home, Moon, Plus, Settings, Sun, Waypoints } from "lucide-react";
 import { useEffect, useState } from "react";
 import { fallbackModuleIcon, moduleIcons } from "./module-icons";
 import { moduleGroups } from "@app/modules/groups";
 import { modulesInGroup } from "@app/modules/registry";
 import { useAppStore } from "@app/store/app-store";
+import { useChatStore } from "@app/store/chat-store";
 import { version } from "../../package.json";
 
 const DRAWER_MEDIA_QUERY = "(max-width: 680px)";
@@ -48,6 +49,7 @@ export function Sidebar() {
     provider,
     localModelReady,
   } = useAppStore();
+  const setPanelTab = useChatStore((state) => state.setPanelTab);
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
 
   const modelReady = localModelReady || provider !== "none";
@@ -132,6 +134,24 @@ export function Sidebar() {
                       </>
                     )}
                   </button>
+                  {/* A sibling of the toggle, never inside it: nested buttons are invalid HTML. Only the
+                      learner's own courses can be added to, so only that group gets the affordance. */}
+                  {group.id === "mine" && !sidebarCollapsed && (
+                    <button
+                      type="button"
+                      className="module-group__new"
+                      aria-label="New course"
+                      title="Build a course in the studio"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        useAppStore.setState({ chatOpen: true });
+                        setPanelTab("studio");
+                      }}
+                    >
+                      <Plus />
+                      <span>New course</span>
+                    </button>
+                  )}
                   {!isClosed && (
                     <div className="module-list">
                       {groupModules.map((module) => {

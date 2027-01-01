@@ -39,6 +39,7 @@ export type SettingsTab =
   | "local"
   | "connection"
   | "data"
+  | "courses"
   | "about";
 
 export interface ModuleProgress {
@@ -134,6 +135,8 @@ interface AppState {
   setReadingPosition: (moduleId: string, position: Omit<ReadingPosition, "updatedAt">) => void;
   importLearningData: (data: unknown) => boolean;
   resetLearningData: () => void;
+  /** Forgets every trace of one lab or user course: progress, bookmarks, reading position and lab state. */
+  purgeModuleData: (moduleId: string) => void;
   setProvider: (provider: AppState["provider"]) => void;
   setProviderModel: (model: string) => void;
   setProviderBaseUrl: (baseUrl: string) => void;
@@ -439,6 +442,15 @@ export const useAppStore = create<AppState>()(
       // they are past it: a reset must never send someone back through first-run onboarding.
       resetLearningData: () =>
         set({ progress: {}, moduleStates: {}, bookmarks: [], readingPositions: {}, onboarded: true }),
+      purgeModuleData: (moduleId) =>
+        set((state) => ({
+          progress: Object.fromEntries(Object.entries(state.progress).filter(([id]) => id !== moduleId)),
+          bookmarks: state.bookmarks.filter((bookmark) => bookmark.moduleId !== moduleId),
+          readingPositions: Object.fromEntries(
+            Object.entries(state.readingPositions).filter(([id]) => id !== moduleId),
+          ),
+          moduleStates: Object.fromEntries(Object.entries(state.moduleStates).filter(([id]) => id !== moduleId)),
+        })),
       setProvider: (provider) => {
         set({ provider });
         syncSetting("provider", provider);

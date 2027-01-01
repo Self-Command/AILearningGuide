@@ -1,5 +1,5 @@
 import { MessageCircle, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { IconButton } from "@app/components/IconButton";
 import type { ChatThread } from "@app/chat/types";
 import { useAppStore } from "@app/store/app-store";
@@ -8,8 +8,6 @@ import { ThreadList } from "./ThreadList";
 import { ThreadView } from "./ThreadView";
 import { StudioPanel } from "@app/course-studio/ui/StudioPanel";
 import "./panel.css";
-
-type PanelTab = "chat" | "studio";
 
 export interface ChatPanelProps {
   /** Resolves a module id to its title for the scoped header; tests inject one, the app reads the registry. */
@@ -33,7 +31,8 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
   const newThread = useChatStore((state) => state.newThread);
   const migrationNotice = useChatStore((state) => state.chatMigrationNotice);
   const dismissMigrationNotice = useChatStore((state) => state.dismissMigrationNotice);
-  const [tab, setTab] = useState<PanelTab>("chat");
+  const tab = useChatStore((state) => state.panelTab);
+  const setTab = useChatStore((state) => state.setPanelTab);
 
   useEffect(() => {
     if (!open) return;

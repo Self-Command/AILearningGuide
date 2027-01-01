@@ -68,6 +68,22 @@ const CANONICAL = {
     from: /The Academic Free License, v\. 2\.1:/,
     reference: { pkg: "json-schema", file: "LICENSE" },
   },
+  Zlib: {
+    // `pako` (transitive via jszip) declares `(MIT AND Zlib)` but ships only the MIT text, and no
+    // other installed package carries the Zlib wording, so there is no reference file to read it
+    // from. The licence is three short sentences fixed by zlib's authors; it is reproduced here
+    // verbatim rather than pointing at a file that does not contain it.
+    title: "zlib License",
+    header: "",
+    inlineText: `This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.`,
+    reference: { pkg: "pako", file: "LICENSE" },
+  },
   "0BSD": {
     // `tslib` (transitive via @assistant-ui) ships the two-clause BSD-0 text in LICENSE.txt;
     // the whole file is the licence, so `from` is the copyright line itself.
@@ -128,11 +144,19 @@ function licenceExpression(pkg) {
   return "";
 }
 
-const licenceIds = (expression) =>
-  expression
-    .split(/\s+(?:OR|AND|WITH)\s+|[()]|\//)
+/**
+ * The licence types an expression makes the app use. `AND` (and a bare list) means every part
+ * applies; `OR` is a choice, and this project always takes the first alternative — so a package
+ * offered under `MIT OR GPL-3.0-or-later` is used under MIT alone and only the MIT text is due.
+ */
+const licenceIds = (expression) => {
+  const choice = expression.split(/\s+OR\s+/);
+  const chosen = choice[0] ?? expression;
+  return chosen
+    .split(/\s+(?:AND|WITH)\s+|[()]|\//)
     .map((part) => part.trim())
     .filter(Boolean);
+};
 
 function repositoryUrl(pkg) {
   const raw = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url;
@@ -261,6 +285,21 @@ async function main() {
   // --- Canonical texts, one per licence type. -----------------------------------------------------
   const canonical = {};
   for (const [id, rule] of Object.entries(CANONICAL)) {
+    // A rule with `inlineText` names a reference for provenance only; the wording lives in the
+    // rule because no installed package ships it (see the Zlib entry).
+    if (rule.inlineText) {
+      if (!byName(rule.reference.pkg)) {
+        fail(`reference package ${rule.reference.pkg} for ${id} is not installed; choose another reference in scripts/gen-licenses.mjs.`);
+      }
+      canonical[id] = {
+        id,
+        title: rule.title,
+        text: rule.inlineText.trim(),
+        core: normalised(rule.inlineText),
+        reference: `${rule.reference.pkg}/${rule.reference.file} (text reproduced in scripts/gen-licenses.mjs)`,
+      };
+      continue;
+    }
     const holder = byName(rule.reference.pkg);
     const file = holder?.files.find((item) => item.name === rule.reference.file);
     if (!file) {

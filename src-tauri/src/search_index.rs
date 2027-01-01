@@ -13,7 +13,7 @@ struct SearchIndexFile {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct IndexedDocument {
+pub struct IndexedDocument {
     id: String,
     kind: String,
     title: String,
@@ -95,6 +95,16 @@ pub fn create_schema(connection: &Connection) -> rusqlite::Result<()> {
 pub fn populate_from_json(connection: &Connection, json: &str) -> Result<usize, String> {
     let index: SearchIndexFile =
         serde_json::from_str(json).map_err(|error| format!("Search index JSON is invalid: {error}"))?;
+    populate_documents(connection, &index.documents)
+}
+
+/// Writes a bare document array (not the packaged `{ documents, fingerprint, … }` wrapper) into
+/// a fresh FTS index. The writable user-course index uses this: its documents arrive from the
+/// WebView already in the indexed shape, so there is no wrapper to unwrap.
+pub fn populate_documents(
+    connection: &Connection,
+    documents: &[IndexedDocument],
+) -> Result<usize, String> {
     create_schema(connection).map_err(|error| error.to_string())?;
 
     {
@@ -107,7 +117,7 @@ pub fn populate_from_json(connection: &Connection, json: &str) -> Result<usize, 
             )
             .map_err(|error| error.to_string())?;
 
-        for document in &index.documents {
+        for document in documents {
             insert
                 .execute(params![
                     document.id,
@@ -135,7 +145,7 @@ pub fn populate_from_json(connection: &Connection, json: &str) -> Result<usize, 
     connection
         .execute("INSERT INTO search_fts(search_fts) VALUES('rebuild')", [])
         .map_err(|error| error.to_string())?;
-    Ok(index.documents.len())
+    Ok(documents.len())
 }
 
 pub fn fts_match_query(query: &str) -> Option<String> {

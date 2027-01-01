@@ -45,6 +45,7 @@
     "d3-shape": "^3.2.0",
     "esbuild-wasm": "^0.28.2",
     "idb": "^8.0.4",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.544.0",
     "onnxruntime-web": "^1.30.0",
     "react": "^19.1.1",

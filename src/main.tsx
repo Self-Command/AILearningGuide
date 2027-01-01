@@ -6,16 +6,23 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MDXProvider } from "@mdx-js/react";
 import App from "./App";
+import { bootstrapApp } from "./bootstrap";
+import { hydrateUserCourses } from "@app/user-courses/registry-merge";
 import "./styles.css";
 
 const mdxComponents = {
   code: (props: React.ComponentProps<"code">) => <code {...props} />,
 };
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <MDXProvider components={mdxComponents}>
-      <App />
-    </MDXProvider>
-  </StrictMode>,
+// Installed user courses join the registry before the first render (see `bootstrap.ts`).
+void bootstrapApp(
+  () =>
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <MDXProvider components={mdxComponents}>
+          <App />
+        </MDXProvider>
+      </StrictMode>,
+    ),
+  hydrateUserCourses,
 );
