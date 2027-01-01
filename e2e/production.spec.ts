@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * Production acceptance: the real build, the real UI, a real model.
@@ -6,16 +6,110 @@ import { expect, test, type Page } from "@playwright/test";
  * Every milestone is screenshotted into `e2e-output/` so a reviewer can see what the
  * learner sees without re-running anything. The provider is configured through the Settings
  * page exactly as a user would; nothing is seeded into localStorage behind the UI's back.
+ *
+ * Selectors below were read from the components, not guessed:
+ * - Settings / provider form: src/components/CloudProviderSettings.tsx, SettingsSelect.tsx
+ * - Model slots: src/chat/ui/ModelPicker.tsx (`select#model-picker-<slot>`)
+ * - Chat panel: src/chat/ui/ChatPanel.tsx, ThreadView.tsx, MessageParts.tsx, SourceCard.tsx
+ * - Studio: src/course-studio/ui/StudioPanel.tsx, src/chat/tools/course-studio-tools.ts
+ * - Install: src/user-courses/ui/MyCoursesPanel.tsx
  */
 
 const PROVIDER = process.env.E2E_PROVIDER ?? "deepseek";
 const MODEL = process.env.E2E_MODEL ?? "deepseek-chat";
 const API_KEY = process.env.E2E_API_KEY ?? "";
+const SEARCH_KEY = process.env.E2E_SEARCH_KEY ?? "";
 
 test.skip(!API_KEY, "E2E_API_KEY is not set — the production acceptance run needs a real key");
 
-const shot = (page: Page, name: string) =>
-  page.screenshot({ path: `e2e-output/${String(process.env.SHOT_INDEX ?? 0).padStart(2, "0")}-${name}.png`, fullPage: false });
+/** The 12 presets src/chat/providers/presets.ts ships; the Settings page must offer every one. */
+const PRESET_NAMES = [
+  "OpenAI",
+  "Anthropic",
+  "Google",
+  "OpenRouter",
+  "DeepSeek",
+  "Groq",
+  "Together AI",
+  "Mistral",
+  "xAI",
+  "Ollama",
+  "LM Studio",
+  "OpenAI-compatible",
+];
+
+let shotIndex = 0;
+
+/** `e2e-output/NN-name.png`; the counter advances per call so two shots never share a file. */
+const shot = async (page: Page, name: string) => {
+  shotIndex += 1;
+  await page.screenshot({ path: `e2e-output/${String(shotIndex).padStart(2, "0")}-${name}.png`, fullPage: false });
+};
+
+const panel = (page: Page) => page.locator("aside.chat-panel[aria-label=Chat]");
+const composer = (page: Page) => panel(page).getByRole("textbox", { name: "Message" });
+
+/**
+ * A failed run is written INTO the assistant bubble as its text with `status: "error"`
+ * (use-chat-runtime.ts:218, 258) — the bubble carries no error class. These are the runtime's
+ * own auth messages, the ones a misconfigured provider produces; none may survive a passing run.
+ */
+const RUNTIME_ERROR =
+  /Choose a model in Settings|is not configured\.|Re-enter your API key|HTTP 401|HTTP 403|invalid api key|incorrect api key|authentication_error/i;
+
+/** Opens the chat from a lab page and waits for a usable composer. */
+async function openChat(page: Page) {
+  await page.getByRole("button", { name: "Ask the guide" }).click();
+  await expect(panel(page)).toBeVisible();
+  const start = panel(page).getByRole("button", { name: "Start a conversation" });
+  if (await start.isVisible().catch(() => false)) await start.click();
+  await expect(composer(page)).toBeVisible();
+}
+
+/** Sends one message and waits for the assistant's reply to stop streaming with real text in it. */
+async function ask(page: Page, text: string, timeout = 120_000): Promise<Locator> {
+  const before = await page.locator(".chat-message--assistant").count();
+  await composer(page).fill(text);
+  await composer(page).press("Enter");
+  const reply = page.locator(".chat-message--assistant").nth(before);
+  await expect(reply).toBeVisible({ timeout });
+  await expect(reply).toContainText(/[A-Za-z]{4,}/, { timeout });
+  await expect(page.locator("button[aria-label=Stop]")).toHaveCount(0, { timeout });
+  return reply;
+}
+
+/** Waits for a studio step to leave `running` and returns its final status. */
+async function waitForStep(page: Page, step: string, timeout: number) {
+  const item = panel(page).locator(`[data-testid=studio-step-${step}]`);
+  await expect(item).not.toHaveAttribute("data-status", "running", { timeout });
+  return item.getAttribute("data-status");
+}
+
+/**
+ * Picks `PROVIDER/MODEL` in one slot's picker. Discovered models populate the `<select>`; when
+ * discovery has nothing to offer (CORS-blocked, or the account hides the id) the manual entry
+ * below it writes the same slot. Either path leaves the slot set through the UI.
+ */
+async function pickSlot(page: Page, slot: "chat" | "generate" | "review") {
+  const value = `${PROVIDER}/${MODEL}`;
+  const select = page.locator(`select#model-picker-${slot}`);
+  await expect(select).toBeVisible();
+  if (await select.locator(`option[value="${value}"]`).count()) {
+    await select.selectOption(value);
+  } else {
+    const manual = page.locator(`.model-picker[data-slot=${slot}] .model-picker__fallback`);
+    if (await manual.evaluate((element) => element instanceof HTMLDetailsElement && !element.open).catch(() => false)) {
+      await manual.locator("summary").click();
+    }
+    await manual.getByLabel("Model ID").fill(MODEL);
+    await manual.getByRole("button", { name: "Use this model" }).click();
+  }
+  await expect(select).toHaveValue(value, { timeout: 10_000 });
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -26,8 +120,21 @@ test("the learning map loads with the 62 built-in labs", async ({ page }) => {
   await shot(page, "learning-map");
 });
 
+test("the provider list offers every preset", async ({ page }) => {
+  await page.goto("/#/settings?tab=connection");
+  await page.getByRole("button", { name: /^Provider\b/i }).click();
+  const listbox = page.getByRole("listbox");
+  await expect(listbox).toBeVisible();
+  for (const name of PRESET_NAMES) {
+    await expect(listbox.getByRole("option", { name: new RegExp(`^${escapeRegExp(name)}`) })).toBeVisible();
+  }
+  await expect(listbox.getByRole("option")).toHaveCount(PRESET_NAMES.length);
+  await shot(page, "provider-list");
+  await page.keyboard.press("Escape");
+  await expect(listbox).toBeHidden();
+});
+
 test("a lab opens, its lesson renders, and the guide answers with the model", async ({ page }) => {
-  test.skip(!API_KEY);
   await page.goto("/#/attention");
   await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
   await expect(page.getByText(/After this lab, you can/)).toBeVisible();
@@ -35,65 +142,121 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
 
   // Configure the provider through Settings, as a user does.
   await page.goto("/#/settings?tab=connection");
-  await page.getByRole("button", { name: /deepseek/i }).first().click();
-  const keyField = page.getByLabel(/API key/i).first();
-  await keyField.fill(API_KEY);
-  await page.getByRole("button", { name: /store securely/i }).first().click();
-  await expect(page.getByText(/OS keychain|in this browser/i).first()).toBeVisible({ timeout: 10_000 });
-  await shot(page, "settings-connection");
+  await page.getByRole("button", { name: /^Provider\b/i }).click();
+  await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(PROVIDER)}`, "i") }).click();
+  await page.getByLabel(/API key/i).first().fill(API_KEY);
+  await page.getByRole("button", { name: /Store securely/i }).first().click();
+  await expect(page.locator(".provider-status").first()).toContainText(/in this browser|OS keychain/i, { timeout: 10_000 });
+  await shot(page, "settings-key-stored");
 
   const modelField = page.getByLabel(/Model ID/i).first();
   if (await modelField.isVisible().catch(() => false)) {
     await modelField.fill(MODEL);
-    await page.getByRole("button", { name: /store securely/i }).first().click();
+    await page.getByRole("button", { name: /Store securely/i }).first().click();
+    await expect(page.locator(".provider-status").first()).toContainText(/in this browser|OS keychain/i, { timeout: 10_000 });
   }
+  await expect(page.locator(".provider-connection")).toContainText("Cloud guide ready");
+  await expect(page.locator(".provider-connection")).toContainText(new RegExp(escapeRegExp(MODEL), "i"));
+
+  // Every job's model slot, through the three pickers under "Models".
+  await pickSlot(page, "chat");
+  await pickSlot(page, "generate");
+  await pickSlot(page, "review");
+  await shot(page, "settings-slots");
 
   // Back to the lab and ask the guide something the lesson answers.
   await page.goto("/#/attention");
-  await page.getByRole("button", { name: "Ask the guide" }).click();
-  const composer = page.getByPlaceholder(/Ask about this lab/i);
-  await composer.fill("In one sentence, why divide the scores by 8?");
-  await composer.press("Enter");
-  const reply = page.locator(".guide-message--guide, .chat-message--assistant, [data-role=assistant]").last();
-  await expect(reply).toContainText(/\w{4,}/, { timeout: 90_000 });
-  await expect(page.getByText(/8|√64|square root|eight/i).first()).toBeVisible({ timeout: 30_000 });
+  await openChat(page);
+  const reply = await ask(page, "In one sentence, why divide the scores by 8?");
+  await expect(reply).not.toContainText(RUNTIME_ERROR);
+  await expect(reply).toContainText(/\b8\b|√64|square root|eight/i);
   await shot(page, "guide-answer");
 });
 
 test("web search is wired and returns a cited answer", async ({ page }) => {
-  test.skip(!API_KEY || !process.env.E2E_SEARCH_KEY);
+  test.skip(!SEARCH_KEY, "E2E_SEARCH_KEY is not set — the search engine needs its own key");
+  await page.goto("/#/settings?tab=connection");
+  const search = page.locator(".web-search-settings");
+  await search.getByLabel(/Search engine/i).selectOption(process.env.E2E_SEARCH_ENGINE ?? "tavily");
+  await search.getByLabel(/API key/i).fill(SEARCH_KEY);
+  await search.getByRole("button", { name: "Save" }).click();
+  await expect(search.getByRole("status")).toHaveText(/Saved/i, { timeout: 10_000 });
+
   await page.goto("/#/attention");
-  await page.getByRole("button", { name: "Ask the guide" }).click();
-  await page.getByRole("button", { name: /^Web$/i }).click();
-  const composer = page.getByPlaceholder(/Ask about this lab/i);
-  await composer.fill("What is the attention mechanism? Search the web for one source.");
-  await composer.press("Enter");
-  await expect(page.locator(".chat-source, [data-kind=source], a[href^=http]").first()).toBeVisible({ timeout: 90_000 });
+  await openChat(page);
+  await panel(page).getByRole("button", { name: "Web search" }).click();
+  await expect(panel(page).getByRole("button", { name: "Web search" })).toHaveAttribute("aria-pressed", "true");
+  const reply = await ask(
+    page,
+    "What is the attention mechanism? Search the web for one source and cite it.",
+    150_000,
+  );
+  await expect(reply).not.toContainText(RUNTIME_ERROR);
+  // Every `source` part renders as `a.chat-source` (SourceCard.tsx:27).
+  await expect(page.locator(".chat-message--assistant .chat-source").first()).toBeVisible({ timeout: 30_000 });
   await shot(page, "web-search-cited");
 });
 
-test("the studio builds a course, the learner confirms it, and it is installed", async ({ page }) => {
-  test.skip(!API_KEY);
-  await page.goto("/");
-  await page.getByRole("button", { name: /Ask the guide|Open guide/i }).first().click().catch(async () => {
-    await page.goto("/#/attention");
-    await page.getByRole("button", { name: "Ask the guide" }).click();
-  });
-  await page.getByRole("tab", { name: /Studio/i }).click();
-  const brief = page.getByPlaceholder(/describe|course|topic/i).first();
-  await brief.fill("A 15-minute course on why neural networks need a non-linear activation, for a learner who has read the single-neuron lab.");
-  await page.getByRole("button", { name: /Start|Generate outline|Build/i }).first().click();
-  // The outline arrives from the model; confirm it when the button enables.
-  const confirmOutline = page.getByRole("button", { name: /Confirm outline/i });
-  await expect(confirmOutline).toBeEnabled({ timeout: 180_000 });
+test("the studio builds a course through the guide, the learner validates it, and it is installed", async ({ page }) => {
+  test.setTimeout(20 * 60_000);
+  await page.goto("/#/attention");
+  await openChat(page);
+  await panel(page).getByRole("tab", { name: "Studio" }).click();
+  await expect(page.getByText(/No course is in progress/)).toBeVisible();
+  await shot(page, "studio-empty");
+
+  // A course is started by asking the guide, which calls `course_start` (course-studio-tools.ts:105).
+  await panel(page).getByRole("tab", { name: "Threads" }).click();
+  await ask(
+    page,
+    "Build me a short course about why a single artificial neuron needs a bias term. Audience: a learner who has finished the single-neuron lab. " +
+      "When the outline is ready, stop and show it to me.",
+    240_000,
+  );
+  await panel(page).getByRole("tab", { name: "Studio" }).click();
+  const studio = page.locator(".studio-panel");
+  await expect(studio).toBeVisible();
+  await expect(studio.locator("[data-testid=studio-step-outline]")).toHaveAttribute("data-status", "done", { timeout: 240_000 });
+  await expect(studio.getByRole("button", { name: "Confirm outline and build" })).toBeEnabled();
   await shot(page, "studio-outline");
-  await confirmOutline.click();
-  const confirmCourse = page.getByRole("button", { name: /Confirm course|Install/i });
-  await expect(confirmCourse).toBeEnabled({ timeout: 600_000 });
-  await shot(page, "studio-complete");
-  await confirmCourse.click();
-  // Installed: it appears under My courses.
+
+  // Confirmation point A IS the build: research → content → lab → checkpoint run in order
+  // (course-studio-store.ts buildRemaining).
+  await studio.getByRole("button", { name: "Confirm outline and build" }).click();
+  for (const step of ["research", "content", "lab", "checkpoint"]) {
+    const status = await waitForStep(page, step, 15 * 60_000);
+    await shot(page, `studio-${step}`);
+    expect(status, `step "${step}" did not finish cleanly`).toBe("done");
+  }
+
+  // Confirmation point B is only reachable on a course that passes the full validator.
+  const confirmB = studio.getByRole("button", { name: "Confirm and validate" });
+  await expect(confirmB).toBeEnabled({ timeout: 60_000 });
+  await shot(page, "studio-all-steps-done");
+  await confirmB.click();
+  await expect(studio.getByText("Validated, ready to install.")).toBeVisible({ timeout: 60_000 });
+  await shot(page, "studio-validated");
+
+  // Install from Settings → My courses; the button is enabled only for a validated package.
   await page.goto("/#/settings?tab=courses");
-  await expect(page.getByText(/non-linear|activation/i).first()).toBeVisible({ timeout: 30_000 });
+  const install = page.getByRole("button", { name: "Install from studio" });
+  await expect(install).toBeEnabled();
+  await install.click();
+  const rows = page.locator(".my-courses__row");
+  await expect(rows).toHaveCount(1, { timeout: 30_000 });
+  await expect(rows.first()).toContainText(/bias/i);
+  await expect(rows.first().locator("[data-course-status=validated]")).toHaveText(/Validated/i);
   await shot(page, "my-courses-installed");
+});
+
+test("a built-in course still renders after everything above", async ({ page }) => {
+  await page.goto("/#/attention");
+  await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
+  await expect(page.getByText(/After this lab, you can/)).toBeVisible();
+  // The interactive lab area: `.explore-scroll[data-module=attention]` (ModuleWorkspace.tsx:377)
+  // hosting the attention scope's example group (attention/Explore.tsx:295).
+  const lab = page.locator('.explore-scroll[data-module="attention"]');
+  await expect(lab).toBeVisible();
+  await expect(lab.getByRole("group", { name: "Example inputs" })).toBeVisible();
+  await shot(page, "builtin-lab-after-everything");
 });

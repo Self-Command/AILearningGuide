@@ -59,7 +59,7 @@ export function StudioPanel() {
     <div className="studio-panel" aria-label="Course studio" aria-busy={busy}>
       <header className="studio-panel__header">
         <strong>{state.outline?.title ?? state.title}</strong>
-        {busy && <small>Working…</small>}
+        {busy && <small>{state.confirmedA ? "Building the course…" : "Working…"}</small>}
       </header>
       <ol className="studio-steps" aria-label="Course steps">
         {STUDIO_STEPS.map((step) => (
@@ -119,12 +119,13 @@ export function StudioPanel() {
       </div>
       <footer className="studio-panel__footer">
         {!state.confirmedA && (
-          <button type="button" disabled={busy} onClick={confirmA}>
-            Confirm outline
+          <button type="button" disabled={busy || state.statuses.outline !== "done"} onClick={() => void confirmA()}>
+            {busy ? "Working…" : "Confirm outline and build"}
           </button>
         )}
         {state.confirmedA && !state.confirmedB && (
           <button type="button" disabled={confirmBDisabled} onClick={confirmB}>
+            {busy ? "Building…" : ""}
             Confirm and validate
           </button>
         )}

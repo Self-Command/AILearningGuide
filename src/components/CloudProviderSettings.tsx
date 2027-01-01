@@ -92,21 +92,37 @@ export function CloudProviderSettings() {
     if ("models" in result && result.models.length) setLiveModels(result.models);
   };
 
-  const persistPreference = (enabled: boolean) => {
+  /**
+   * Writes the connection where the chat runtime reads it. The browser test run showed the
+   * Settings page only wrote `provider-config:<id>` while `buildRequestFor` reads
+   * `slot-model:chat`, so a learner who followed the Settings flow was still told to choose a
+   * model. Storing a connection now also makes it the chat model; the picker can change it later.
+   */
+  const persistPreference = async (enabled: boolean) => {
     store.setProvider(enabled ? providerChoice : "none");
     store.setProviderModel(enabled ? modelId : "");
-    store.setProviderBaseUrl(providerChoice === "compatible" ? baseUrl.trim() : "");
+    const resolvedBaseUrl = provider.needsBaseUrl ? baseUrl.trim() : provider.baseUrl;
+    store.setProviderBaseUrl(resolvedBaseUrl);
     // Both platforms go through the platform-dispatched store: Desktop forwards to Rust's
     // `upsert_provider_config`, Web writes `localStorage["provider-config:<id>"]`, which is what
     // the model picker reads. A direct `invoke` here was a no-op in the browser.
-    void providerConfigStore()
-      .upsert({
-        id: providerChoice,
-        baseUrl: providerChoice === "compatible" ? baseUrl.trim() : "",
-        model: modelId,
-        enabled,
-      })
-      .catch(() => undefined);
+    const configs = providerConfigStore();
+    await configs.upsert({
+      id: providerChoice,
+      baseUrl: resolvedBaseUrl,
+      model: modelId,
+      enabled,
+      ...(provider.extraHeaders ? { extraHeaders: provider.extraHeaders } : {}),
+    });
+    // The chat (and the studio's generate/review slots when unset) reads `slot-model:<slot>`;
+    // without this the stored connection is invisible to the runtime.
+    if (enabled) {
+      const slots = await configs.slotModels();
+      await configs.setSlotModel("chat", providerChoice, modelId);
+      for (const slot of ["generate", "review"] as const) {
+        if (!slots[slot]) await configs.setSlotModel(slot, providerChoice, modelId);
+      }
+    }
   };
 
   const changeProvider = (next: CloudProviderId) => {
@@ -176,7 +192,7 @@ export function CloudProviderSettings() {
         setApiKey("");
         setKeyStored(true);
       }
-      persistPreference(true);
+      await persistPreference(true);
       setStatus(desktop() ? "Stored in the OS keychain. Connection ready." : "Stored in this browser. Connection ready.");
       setStatusKind("ok");
     } catch (error) {
@@ -192,7 +208,7 @@ export function CloudProviderSettings() {
     try {
       await secretStore().delete(providerChoice);
       setKeyStored(false);
-      persistPreference(false);
+      await persistPreference(false);
       setStatus("Cloud provider disconnected.");
       setStatusKind("ok");
     } catch (error) {

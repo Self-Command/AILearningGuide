@@ -37,7 +37,7 @@ function stateWith(overrides: Partial<StudioState> = {}): StudioState {
 function fakeStoreWithErrors(initial: StudioState | null, overrides: Partial<ReturnType<CourseStudioStoreSlice["getState"]>> = {}) {
   const calls = {
     start: vi.fn(async () => undefined),
-    confirmA: vi.fn(),
+    confirmA: vi.fn(async () => undefined),
     confirmB: vi.fn(),
     regenerate: vi.fn(async () => undefined),
   };
@@ -93,7 +93,11 @@ describe("course studio tools", () => {
     expect(tools.find((tool) => tool.name === "course_status")?.needsApproval).toBe(false);
     expect(tools.find((tool) => tool.name === "course_confirm")?.needsApproval).toBe(true);
     expect(tools.find((tool) => tool.name === "course_regenerate")?.needsApproval).toBe(true);
-    for (const tool of tools) expect(tool.timeoutMs).toBe(8_000);
+    // Confirming the outline now builds the rest of the course (several minutes of model calls);
+    // every other tool is a quick status read or a step trigger.
+    for (const tool of tools) {
+      expect(tool.timeoutMs).toBe(tool.name === "course_confirm" ? 15 * 60_000 : 8_000);
+    }
   });
 
   it("course_start derives a slug and title from the brief and runs the outline", async () => {
@@ -197,12 +201,32 @@ describe("course studio tools", () => {
   });
 
   it("course_confirm A confirms the outline and reports it", async () => {
-    const { store, calls } = fakeStore(stateWith());
+    // The real store's confirmA builds research → content → lab → checkpoint; the double
+    // scripts the built snapshot so the tool reports what a finished build looks like.
+    const built = stateWith({
+      confirmedA: true,
+      statuses: Object.fromEntries(STEPS.map((step) => [step, "done"])) as StudioState["statuses"],
+    });
+    const { store, calls } = fakeStore(built);
     const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
     const { result } = await run(tool, { point: "A" });
     expect(calls.confirmA).toHaveBeenCalledOnce();
     expect(result.isError).toBeFalsy();
     expect(result.text).toMatch(/outline confirmed/i);
+    expect(result.text).toMatch(/built/i);
+  });
+
+  it("course_confirm A reports a build that parked on a step instead of claiming success", async () => {
+    const parked = stateWith({
+      confirmedA: true,
+      statuses: { ...Object.fromEntries(STEPS.map((step) => [step, "done"])) as StudioState["statuses"], content: "needs-human" },
+      issues: [{ code: "lesson/markers", path: "content/plain.mdx", message: "needs a Try this" }],
+    });
+    const { store } = fakeStore(parked);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "A" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/parked at "content" with 1 issue/i);
   });
 
   it("course_confirm B reports a refusal with the remaining issue count", async () => {

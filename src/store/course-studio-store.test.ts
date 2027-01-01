@@ -31,6 +31,17 @@ beforeAll(async () => {
  * touches a provider, a slot or a keychain.
  */
 const calls: StudioStep[] = [];
+/** The smallest outline the content step's precondition ("outline must exist") accepts. */
+const outlineData = {
+  slug: "my-lab",
+  title: "My lab",
+  tagline: "A lab",
+  objectives: ["Explain the mechanism"],
+  prerequisites: [],
+  glossary: Array.from({ length: 6 }, (_, index) => ({ term: `t${index}`, definition: `d${index}` })),
+  steps: ["Explore"],
+  stepInstructions: ["Change one control."],
+};
 const runners: Partial<Record<StudioStep, (state: never, deps: never) => Promise<StepResult<unknown>>>> = {
   outline: async () => {
     calls.push("outline");
@@ -59,7 +70,55 @@ describe("useCourseStudioStore", () => {
 
   it("confirmA refuses while the outline is parked", async () => {
     await useCourseStoreStart();
-    expect(() => useCourseStudioStore.getState().confirmA()).toThrow();
+    // The outline step parked the course with an issue, so there is no outline to confirm; the
+    // store must refuse instead of building on top of nothing.
+    await expect(useCourseStudioStore.getState().confirmA()).rejects.toThrow(/Nothing to confirm/);
+    expect(calls).toEqual(["outline"]);
+    expect(useCourseStudioStore.getState().busy).toBe(false);
+  });
+
+  it("confirmA confirms the outline and builds every remaining step in order", async () => {
+    const built: StudioStep[] = [];
+    setStudioDepsForTests(async () => ({
+      model: null as never,
+      rung: "schema",
+      modules: [],
+      runners: {
+        outline: async () => {
+          calls.push("outline");
+          return { ok: true, data: { outline: outlineData } } as never;
+        },
+        research: async () => {
+          built.push("research");
+          return { ok: true, data: { references: [] } } as never;
+        },
+        content: async () => {
+          built.push("content");
+          return { ok: true, data: { sections: {} } } as never;
+        },
+        lab: async () => {
+          built.push("lab");
+          return { ok: true, data: { source: "export default () => null;", cardInfo: {} } } as never;
+        },
+        checkpoint: async () => {
+          built.push("checkpoint");
+          return { ok: true, data: { checkpoint: [] } } as never;
+        },
+      },
+    } as never));
+    await useCourseStudioStore.getState().start("my-lab", "My lab", { topic: "t", audience: "a" });
+    expect(useCourseStudioStore.getState().state?.statuses.outline).toBe("done");
+
+    await useCourseStudioStore.getState().confirmA();
+
+    expect(built).toEqual(["research", "content", "lab", "checkpoint"]);
+    const state = useCourseStudioStore.getState().state;
+    expect(state?.confirmedA).toBe(true);
+    for (const step of ["research", "content", "lab", "checkpoint"] as const) {
+      expect(state?.statuses[step]).toBe("done");
+    }
+    expect(useCourseStudioStore.getState().busy).toBe(false);
+    expect(useCourseStudioStore.getState().error).toBeNull();
   });
 
   it("dismiss clears the course", async () => {

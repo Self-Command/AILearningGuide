@@ -12,7 +12,7 @@ export interface CourseStudioStoreSlice {
     /** Set by the store's own `catch` when its last action failed; the store never rejects. */
     error: string | null;
     start(slug: string, title: string, brief: Brief): Promise<void>;
-    confirmA(): void;
+    confirmA(): Promise<void>;
     confirmB(): void;
     regenerate(target: RegenerateTarget | string): Promise<void>;
   };
@@ -153,11 +153,12 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
   const confirm: ToolDefinition = {
     name: "course_confirm",
     description:
-      "Confirm a course milestone on the learner's behalf. point \"A\" approves the outline (required before research runs); " +
+      "Confirm a course milestone on the learner's behalf. point \"A\" approves the outline and builds the rest of the course " +
+      "(research, lessons, lab, checkpoint) in one go, which can take several minutes; " +
       "point \"B\" approves the full validated preview (refused while validator issues remain). Only call it after the learner has explicitly agreed.",
     inputSchema: z.object({ point: z.enum(["A", "B"]) }),
     needsApproval: true,
-    timeoutMs: 8_000,
+    timeoutMs: 15 * 60_000,
     async execute(raw, ctx) {
       const args = z.object({ point: z.string() }).parse(raw);
       const point = args.point.toUpperCase();
@@ -166,8 +167,22 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
       const snapshot = store.getState().state;
       if (!snapshot) return fail("No course is in progress. Start one with course_start.");
       if (point === "A") {
-        store.getState().confirmA();
-        return ok("Outline confirmed. Research can run next.");
+        await store.getState().confirmA();
+        const after = store.getState();
+        if (after.error) return fail(after.error);
+        const built = after.state;
+        if (!built) return fail("The course disappeared while building.");
+        const parked = STUDIO_STEPS.find((step) => built.statuses[step] !== "done");
+        if (parked) {
+          return fail(
+            `Outline confirmed, but the build parked at "${parked}" with ${pluralIssues(built.issues.length)}. ` +
+              "Show the learner the issues; call course_regenerate with that step as the target after they are addressed.",
+          );
+        }
+        return ok(
+          `Outline confirmed and the course is built: research, lessons, lab and checkpoint are done with ${pluralIssues(built.issues.length)}. ` +
+            "The learner can now review the preview and confirm point B to install it.",
+        );
       }
       try {
         store.getState().confirmB();

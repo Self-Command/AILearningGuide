@@ -7,6 +7,7 @@ import {
   createStudioState,
   regenerate,
   runStep,
+  STUDIO_STEPS,
   type StudioDeps,
 } from "@app/course-studio/pipeline";
 import { toPackage } from "@app/course-studio/to-package";
@@ -72,7 +73,15 @@ interface CourseStudioState {
   error: string | null;
   start(slug: string, title: string, brief: Brief): Promise<void>;
   runStep(step: StudioStep): Promise<void>;
-  confirmA(): void;
+  /**
+   * Confirms the outline and builds the rest of the course (research → content → lab →
+   * checkpoint). The production run showed that nothing ran those steps after the outline was
+   * confirmed, so a course could never reach "Confirm and validate"; the confirmation now IS the
+   * build. Resolves when the build stops: every step done, or a step parked with issues.
+   */
+  confirmA(): Promise<void>;
+  /** Runs every step that is not yet done, in order; stops at the first parked step. */
+  buildRemaining(): Promise<void>;
   confirmB(): void;
   /** Accepts a step name, a `{ mode, sectionHeading }` object, or the `"<mode>/<heading>"` form the UI emits. */
   regenerate(target: RegenerateTarget | string): Promise<void>;
@@ -118,10 +127,28 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
       set({ busy: false, error: error instanceof Error ? error.message : String(error) });
     }
   },
-  confirmA: () => {
+  confirmA: async () => {
     const current = get().state;
     if (!current) return;
-    set({ state: confirmA(current) });
+    set({ state: confirmA(current), error: null });
+    await get().buildRemaining();
+  },
+  buildRemaining: async () => {
+    let current = get().state;
+    if (!current) return;
+    set({ busy: true, error: null });
+    try {
+      for (const step of STUDIO_STEPS) {
+        current = get().state;
+        if (!current || current.statuses[step] === "done") continue;
+        const next = await runStep(step, current, await depsFor());
+        set({ state: next });
+        if (next.statuses[step] !== "done") break;
+      }
+      set({ busy: false });
+    } catch (error) {
+      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
+    }
   },
   confirmB: () => {
     const current = get().state;

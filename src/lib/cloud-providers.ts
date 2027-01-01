@@ -1,4 +1,11 @@
-export type CloudProviderId = "openai" | "anthropic" | "google" | "compatible";
+import { presetById, providerPresets } from "@app/chat/providers/presets";
+import type { ProviderId, ProviderProtocol } from "@app/chat/types";
+
+/**
+ * `CloudProviderId` is the chat's `ProviderId`: the Settings page and the chat runtime share one
+ * vendor table (`providerPresets`), so a vendor added for the chat is addable in Settings too.
+ */
+export type CloudProviderId = ProviderId;
 
 export const CUSTOM_MODEL_ID = "custom";
 
@@ -30,10 +37,20 @@ export interface CloudModelOption {
   note: string;
 }
 
+/** The curated part of a vendor's entry; vendors we do not curate show the discovered models instead. */
+interface CuratedProvider {
+ keyPlaceholder: string;
+  defaultModel: string;
+  models: CloudModelOption[];
+}
+
 export interface CloudProviderOption {
   id: CloudProviderId;
   name: string;
   note: string;
+  /** The vendor's API root; empty only for `compatible`, whose URL the user supplies. */
+  baseUrl: string;
+  extraHeaders?: Record<string, string>;
   keyPlaceholder: string;
   needsBaseUrl: boolean;
   defaultModel: string;
@@ -64,13 +81,9 @@ export interface ProviderConfig {
 
 const SKIP_MODEL = /embedding|whisper|tts|audio|realtime|transcribe|image|dall-e|davinci|babbage|moderation|search|omni/i;
 
-export const cloudProviders: CloudProviderOption[] = [
-  {
-    id: "openai",
-    name: "OpenAI",
-    note: "GPT models through api.openai.com",
+const CURATED: Partial<Record<ProviderId, CuratedProvider>> = {
+  openai: {
     keyPlaceholder: "sk-…",
-    needsBaseUrl: false,
     defaultModel: "gpt-5.6-terra",
     models: [
       { id: "gpt-6-astra", name: "GPT-6 Astra", note: "Flagship reasoning and coding" },
@@ -79,12 +92,8 @@ export const cloudProviders: CloudProviderOption[] = [
       { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", note: "Fast, cost-sensitive work" },
     ],
   },
-  {
-    id: "anthropic",
-    name: "Anthropic",
-    note: "Claude through the Anthropic API",
+  anthropic: {
     keyPlaceholder: "sk-ant-…",
-    needsBaseUrl: false,
     defaultModel: "claude-sonnet-5",
     models: [
       { id: "claude-fable-5-1", name: "Claude Fable 5.1", note: "Long-horizon reasoning" },
@@ -93,12 +102,8 @@ export const cloudProviders: CloudProviderOption[] = [
       { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", note: "Fastest Claude" },
     ],
   },
-  {
-    id: "google",
-    name: "Google",
-    note: "Gemini through Google AI Studio",
+  google: {
     keyPlaceholder: "AIza…",
-    needsBaseUrl: false,
     defaultModel: "gemini-3.8-flash",
     models: [
       { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", note: "Current Flash production model" },
@@ -107,16 +112,39 @@ export const cloudProviders: CloudProviderOption[] = [
       { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", note: "Stable 2.5 reasoning model" },
     ],
   },
-  {
-    id: "compatible",
-    name: "OpenAI-compatible",
-    note: "Any /v1 endpoint: Groq, Together, Ollama, or a local server",
-    keyPlaceholder: "Provider token",
-    needsBaseUrl: true,
-    defaultModel: "",
-    models: [],
-  },
-];
+};
+
+const PLACEHOLDER: Record<ProviderProtocol, string> = {
+  openai: "sk-…",
+  anthropic: "sk-ant-…",
+  google: "AIza…",
+  "openai-compatible": "Provider token",
+};
+
+/**
+ * Every vendor the chat can talk to, in the Settings page's shape. Derived from `providerPresets`
+ * so the two lists can never drift: adding a preset makes it configurable here automatically.
+ * `compatible` keeps its own entry because its base URL is the user's to supply.
+ */
+export const cloudProviders: CloudProviderOption[] = providerPresets.map((preset) => {
+  const curated = CURATED[preset.id];
+  const models = curated?.models ?? preset.staticModels.map((id) => ({ id, name: id, note: "Preset model" }));
+  return {
+    id: preset.id,
+    name: preset.name,
+    note: preset.notes ?? describeProtocol(preset),
+    baseUrl: preset.baseUrl,
+    ...(preset.extraHeaders ? { extraHeaders: preset.extraHeaders } : {}),
+    keyPlaceholder: curated?.keyPlaceholder ?? PLACEHOLDER[preset.protocol] ?? "Provider token",
+    needsBaseUrl: preset.id === "compatible",
+    defaultModel: curated?.defaultModel ?? preset.staticModels[0] ?? "",
+    models,
+  };
+});
+
+function describeProtocol(preset: { protocol: string }): string {
+  return preset.protocol === "openai-compatible" ? "OpenAI-compatible endpoint" : `${preset.protocol} API`;
+}
 
 export const customModelOption: CloudModelOption = {
   id: CUSTOM_MODEL_ID,
@@ -173,27 +201,32 @@ export function compatibleModelsUrl(baseUrl: string) {
 }
 
 export function providerModelsUrl(provider: CloudProviderId, baseUrl?: string | null) {
-  switch (provider) {
-    case "openai":
-      return "https://api.openai.com/v1/models";
+  const preset = presetById(provider);
+  if (!preset) return compatibleModelsUrl(baseUrl ?? "");
+  switch (preset.protocol) {
     case "anthropic":
-      return "https://api.anthropic.com/v1/models";
+      return `${preset.baseUrl}/models`;
     case "google":
-      return "https://generativelanguage.googleapis.com/v1beta/models";
-    case "compatible":
-      return compatibleModelsUrl(baseUrl ?? "");
+      return `${preset.baseUrl}/models`;
+    case "openai":
+    case "openai-compatible":
+      return compatibleModelsUrl(baseUrl?.trim() || preset.baseUrl);
   }
 }
 
 export function providerAuthHeaders(provider: CloudProviderId, secret: string): Record<string, string> {
-  switch (provider) {
+  const preset = presetById(provider);
+  const extra = preset?.extraHeaders ?? {};
+  switch (preset?.protocol) {
     case "openai":
-    case "compatible":
-      return { Authorization: `Bearer ${secret}` };
+    case "openai-compatible":
+      return { ...extra, Authorization: `Bearer ${secret}` };
     case "anthropic":
-      return { "x-api-key": secret, "anthropic-version": "2023-06-01" };
+      return { ...extra, "x-api-key": secret, "anthropic-version": "2023-06-01" };
     case "google":
-      return { "x-goog-api-key": secret };
+      return { ...extra, "x-goog-api-key": secret };
+    default:
+      return { Authorization: `Bearer ${secret}` };
   }
 }
 
@@ -261,10 +294,13 @@ export async function testProviderInBrowser(request: ProviderTestRequest): Promi
   if (!secret) {
     return { ok: false, message: "Enter a key, or store one in the desktop app first.", model: null, models: [] };
   }
-  if (request.provider === "compatible" && !request.baseUrl?.trim()) {
+  if (providerMeta(request.provider).needsBaseUrl && !request.baseUrl?.trim()) {
     return { ok: false, message: "Enter the OpenAI-compatible base URL.", model: null, models: [] };
   }
-  const url = providerModelsUrl(request.provider, request.baseUrl);
+  const preset = presetById(request.provider);
+  // The vendor presets ship their own headers (OpenRouter's referer, for example); the
+  // user-supplied `compatible` endpoint has none.
+  const url = providerModelsUrl(request.provider, request.baseUrl || preset?.baseUrl);
   try {
     const response = await fetch(url, { headers: providerAuthHeaders(request.provider, secret) });
     const payload = await response.json().catch(() => null);
