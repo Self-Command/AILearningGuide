@@ -30,6 +30,15 @@ export interface ProviderConfigStore {
   upsert(config: ProviderConfig): Promise<void>;
   slotModels(): Promise<SlotModels>;
   setSlotModel(slot: ModelSlot, providerId: ProviderId, modelId: string): Promise<void>;
+  /** Called after any write; a Settings page's pickers re-read instead of waiting for a reload. */
+  subscribe(listener: () => void): () => void;
+}
+
+/** Write notifications shared by every store instance; the Settings page's pickers listen. */
+const listeners = new Set<() => void>();
+
+function notifyChanged() {
+  for (const listener of listeners) listener();
 }
 
 interface ProviderExtra {
@@ -133,6 +142,12 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
   const migrated = () => storage.getItem(MIGRATION_MARKER) === "1";
 
   const store: ProviderConfigStore = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     async get(id) {
       return merge(readConfig(id), id);
     },
@@ -165,6 +180,7 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
     async upsert(config) {
       writeConfig(config);
       writeExtra(config.id, { capabilities: config.capabilities, extraHeaders: config.extraHeaders });
+      notifyChanged();
     },
     async slotModels() {
       const out = {} as SlotModels;
@@ -173,6 +189,7 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
     },
     async setSlotModel(slot, providerId, modelId) {
       storage.setItem(slotKey(slot), JSON.stringify({ providerId, modelId }));
+      notifyChanged();
     },
   };
   return store;
@@ -228,6 +245,12 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
   const markMigrated = () => setSetting(DESKTOP_MIGRATION_MARKER, true);
 
   const store: ProviderConfigStore = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     async get(id) {
       return merge(await invokeFn<RustProviderConfig | null>("get_provider_config", { provider: id }));
     },
@@ -261,6 +284,7 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
         config: { provider: config.id, baseUrl: config.baseUrl, model: config.model, enabled: config.enabled },
       });
       await writeExtra(config.id, { capabilities: config.capabilities, extraHeaders: config.extraHeaders });
+      notifyChanged();
     },
     async slotModels() {
       const out = {} as SlotModels;
@@ -269,6 +293,7 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
     },
     async setSlotModel(slot, providerId, modelId) {
       await setSetting(`${DESKTOP_SLOT_PREFIX}${slot}`, { providerId, modelId });
+      notifyChanged();
     },
   };
   return store;

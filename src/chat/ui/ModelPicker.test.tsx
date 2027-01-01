@@ -25,13 +25,22 @@ describe("ModelPicker", () => {
     list: ReturnType<typeof vi.fn>;
     slotModels: ReturnType<typeof vi.fn>;
     setSlotModel: ReturnType<typeof vi.fn>;
+    subscribe: ReturnType<typeof vi.fn>;
   };
+  let listeners: Array<() => void>;
 
   beforeEach(() => {
+    listeners = [];
     store = {
       list: vi.fn(async () => [config("openai"), config("ollama")]),
       slotModels: vi.fn(async () => ({ chat: { providerId: "openai", modelId: "gpt-5.6-terra" }, generate: null, review: null })),
       setSlotModel: vi.fn(async () => undefined),
+      subscribe: vi.fn((listener: () => void) => {
+        listeners.push(listener);
+        return () => {
+          listeners = listeners.filter((item) => item !== listener);
+        };
+      }),
     };
     vi.mocked(providerConfigStore).mockReturnValue(store as never);
     vi.mocked(secretStore).mockReturnValue({
@@ -44,6 +53,18 @@ describe("ModelPicker", () => {
   });
 
   afterEach(() => cleanup());
+
+  it("re-reads the providers when the store notifies a change, as it does after a key is stored", async () => {
+    vi.mocked(listModels).mockImplementation(async () => []);
+    render(<ModelPicker slot="chat" />);
+    await waitFor(() => expect(store.list).toHaveBeenCalledTimes(1));
+    // The Settings form stored a second provider; the picker on the same tab must show it
+    // without a page reload.
+    store.list.mockResolvedValue([config("openai"), config("deepseek")]);
+    for (const listener of listeners) listener();
+    await waitFor(() => expect(store.list).toHaveBeenCalledTimes(2));
+    expect(listeners).toHaveLength(1);
+  });
 
   it("lists the models each enabled provider discovers and marks the current slot choice", async () => {
     vi.mocked(listModels).mockImplementation(async (preset) =>

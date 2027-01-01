@@ -139,7 +139,7 @@ test("the learning map loads with the 62 built-in labs", async ({ page }) => {
 
 test("the provider list offers every preset", async ({ page }) => {
   await visit(page, "/#/settings?tab=connection");
-  await page.getByRole("button", { name: /^Provider\b/i }).click();
+  await page.locator('button[aria-labelledby^="cloud-provider-label"]').click();
   const listbox = page.getByRole("listbox");
   await expect(listbox).toBeVisible();
   for (const name of PRESET_NAMES) {
@@ -161,12 +161,14 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
 
   // Configure the provider through Settings, as a user does.
   await visit(page, "/#/settings?tab=connection");
-  await page.getByRole("button", { name: /^Provider\b/i }).click();
+  await page.locator('button[aria-labelledby^="cloud-provider-label"]').click();
   await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(PROVIDER)}`, "i") }).click();
   await page.getByLabel(/API key/i).first().fill(API_KEY);
   // Vendors with curated models show a Model select; one without shows a free-text Model ID.
   // Either way the form refuses to store until a model is chosen, so pick it before "Store securely".
-  const modelSelect = page.getByRole("button", { name: /^Model\b/i });
+  // The Model trigger is labelled by `#cloud-model-label`; a name match would also hit the
+  // sidebar's "Model merging" lab button.
+  const modelSelect = page.locator('button[aria-labelledby^="cloud-model-label"]');
   if (await modelSelect.isVisible().catch(() => false)) {
     await modelSelect.click();
     await page.getByRole("option").filter({ has: page.locator("strong", { hasText: new RegExp(`^${escapeRegExp(MODEL)}$`) }) }).click();
