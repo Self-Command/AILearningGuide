@@ -30,12 +30,6 @@ interface RunState {
   handle: ChatStreamHandle | null;
   /** The adapter's callbacks read the latest deps through this, never a render-time closure. */
   deps: ChatRuntimeDeps;
-  /**
-   * The assistant message ids the current run owns. A part can arrive before React has committed
-   * the streaming placeholder, so patches must be able to find the message by id even when
-   * `deps.messages` does not yet carry it; the patch then re-appends from the run's own base.
-   */
-  pendingBase: readonly ChatMessage[] | null;
   /** Parts streamed so far for the current run, keyed by the streaming message id. Survives the
    *  window where React has not yet committed the placeholder and `deps.messages` cannot see it. */
   streamed: ChatPart[];
@@ -88,7 +82,6 @@ async function startRun(
   };
   deps.setIsRunning(true);
   const base = [...requestMessages, streaming];
-  state.pendingBase = base;
   state.streamed = [];
   deps.setMessages(base);
 
@@ -115,14 +108,12 @@ async function startRun(
         void deps.repository.updateMessage(settled);
         deps.setIsRunning(false);
         state.handle = null;
-        state.pendingBase = null;
         state.streamed = [];
       },
       onError: () => {
         patch((message) => ({ ...message, status: "error" }));
         deps.setIsRunning(false);
         state.handle = null;
-        state.pendingBase = null;
         state.streamed = [];
       },
     },
@@ -217,7 +208,7 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
 
 /** assistant-ui runtime over the host's `ChatMessage[]`; the host owns the arrays, this owns the run. */
 export function useChatRuntime(deps: ChatRuntimeDeps): AssistantRuntime {
-  const state = useRef<RunState>({ handle: null, deps, pendingBase: null, streamed: [] });
+  const state = useRef<RunState>({ handle: null, deps, streamed: [] });
   state.current.deps = deps;
   const adapter = useMemo(() => buildChatAdapter(state.current), []);
   return useExternalStoreRuntime<ChatMessage>(adapter);
