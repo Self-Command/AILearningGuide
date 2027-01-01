@@ -18,10 +18,13 @@ export interface StructuredIssue {
 
 export class StructuredOutputError extends Error {
   readonly issues: StructuredIssue[];
-  constructor(issues: StructuredIssue[]) {
-    super(`The model could not produce a valid object after repair:\n${formatIssues(issues)}`);
+  /** Every round's issues, oldest first — the last entry equals `issues`. */
+  readonly history: StructuredIssue[][];
+  constructor(history: StructuredIssue[][]) {
+    super(`The model could not produce a valid object after repair:\n${formatIssues(history.at(-1) ?? [])}`);
     this.name = "StructuredOutputError";
-    this.issues = issues;
+    this.history = history;
+    this.issues = history.at(-1) ?? [];
   }
 }
 
@@ -118,6 +121,10 @@ export async function generateStructured<T>({
   maxRepair = 2,
   signal,
 }: GenerateStructuredOptions<T>): Promise<GenerateStructuredResult<T>> {
+  // The `none` rung has no schema channel, so the JSON Schema travels inside the prompt. Compute
+  // the base ONCE so the first attempt and every repair prompt both carry it; for the other rungs
+  // the base is the prompt unchanged.
+  const base = rung === "none" ? withEmbeddedSchema(prompt, jsonSchema) : prompt;
   const attempt = async (repairPrompt: string | null): Promise<{ value: T } | { issues: StructuredIssue[] }> => {
     if (signal?.aborted) {
       signal.throwIfAborted();
@@ -127,7 +134,7 @@ export async function generateStructured<T>({
         const result = await generateText({
           model,
           system,
-          prompt: repairPrompt ?? prompt,
+          prompt: repairPrompt ?? base,
           output: Output.object({ schema }),
           ...(rung === "strict" ? { providerOptions: { openai: { strictJsonSchema: true } } } : {}),
           maxRetries: 0,
@@ -135,13 +142,10 @@ export async function generateStructured<T>({
         });
         return { value: result.output as T };
       }
-      // The `none` rung has no schema channel, so the JSON Schema travels inside the prompt itself
-      // (once, on the first attempt; a repair prompt already quotes the schema-bearing original).
-      const basePrompt = rung === "none" ? withEmbeddedSchema(prompt, jsonSchema) : prompt;
       const result = await generateText({
         model,
         system,
-        prompt: repairPrompt ?? basePrompt,
+        prompt: repairPrompt ?? base,
         ...(rung === "json-object" ? { output: Output.json() } : {}),
         maxRetries: 0,
         abortSignal: signal,
@@ -161,14 +165,16 @@ export async function generateStructured<T>({
   if ("value" in first) return { value: first.value, repairRounds: 0, rungUsed: rung };
 
   let issues = first.issues;
+  const history: StructuredIssue[][] = [issues];
   let rounds = 0;
   while (rounds < maxRepair) {
     rounds += 1;
-    const next = await attempt(repairPromptFor(prompt, issues));
+    const next = await attempt(repairPromptFor(base, issues));
     if ("value" in next) return { value: next.value, repairRounds: rounds, rungUsed: rung };
     issues = next.issues;
+    history.push(issues);
   }
-  throw new StructuredOutputError(issues);
+  throw new StructuredOutputError(history);
 }
 
 function parseViaOutputJson(output: unknown): unknown {

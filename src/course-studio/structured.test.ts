@@ -81,8 +81,11 @@ describe("generateStructured", () => {
     expect(result.value).toEqual(good);
     expect(result.repairRounds).toBe(1);
     expect(calls).toHaveLength(2);
+    // The repair prompt must still carry the SCHEMA (not just the issue bullet, which also
+    // contains the word "objectives") — on the none rung the prompt is the only schema channel.
     const secondPrompt = JSON.stringify(calls[1].prompt);
     expect(secondPrompt).toContain("objectives");
+    expect(secondPrompt).toContain("JSON Schema");
   });
 
   it("throws StructuredOutputError with the issues after maxRepair failures", async () => {
@@ -93,6 +96,9 @@ describe("generateStructured", () => {
     await attempt.catch((error: StructuredOutputError) => {
       expect(error.issues.length).toBeGreaterThan(0);
       expect(error.issues[0].path).toBe("objectives");
+      // Every round's issues are kept, oldest first; the last round equals `issues`.
+      expect(error.history).toHaveLength(2);
+      expect(error.history.at(-1)).toEqual(error.issues);
     });
   });
 
