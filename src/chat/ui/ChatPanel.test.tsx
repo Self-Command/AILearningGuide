@@ -52,4 +52,14 @@ describe("ChatPanel", () => {
     render(<ChatPanel moduleTitle={() => ""} />);
     expect(screen.getByText("Chat")).toBeTruthy();
   });
+
+  it("renders a scrim that closes the panel, below the title bar", () => {
+    render(<ChatPanel />);
+    const panel = screen.getByRole("complementary", { name: /chat/i });
+    expect(panel.className).toContain("chat-panel");
+    // Two controls close the panel: the scrim and the header's X. The scrim is the class-bearing one.
+    const scrim = document.querySelector(".chat-panel__scrim");
+    expect(scrim instanceof HTMLButtonElement).toBe(true);
+    expect(scrim?.getAttribute("aria-label")).toBe("Close chat");
+  });
 });

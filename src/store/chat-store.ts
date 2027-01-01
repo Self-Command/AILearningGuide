@@ -100,10 +100,16 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   loadMessages: async (threadId) => {
-    const messages = await repository().listMessages(threadId);
-    // The active thread may have changed while the repository was reading.
-    if (get().activeThreadId !== threadId) return;
-    set({ messages });
+    try {
+      const messages = await repository().listMessages(threadId);
+      // The active thread may have changed while the repository was reading.
+      if (get().activeThreadId !== threadId) return;
+      set({ messages });
+    } catch {
+      // Symmetric with loadThreads: a storage failure must not surface as an unhandled
+      // rejection from an effect; the learner sees an empty thread and can still type.
+      if (get().activeThreadId === threadId) set({ messages: [] });
+    }
   },
 
   setMessages: (messages) => set({ messages }),

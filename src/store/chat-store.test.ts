@@ -90,4 +90,18 @@ describe("chat store", () => {
     expect(useChatStore.getState().threads).toEqual([]);
     expect(useChatStore.getState().loading).toBe(false);
   });
+
+  it("loadMessages survives a repository failure without an unhandled rejection", async () => {
+    const base = fakeRepository([thread("a", "a")]);
+    const broken: ChatRepository = {
+      ...base.repo,
+      listMessages: vi.fn(async () => {
+        throw new Error("IndexedDB unavailable");
+      }),
+    };
+    setChatRepositoryForTests(broken);
+    useChatStore.getState().openThread("a");
+    await useChatStore.getState().loadMessages("a");
+    expect(useChatStore.getState().messages).toEqual([]);
+  });
 });

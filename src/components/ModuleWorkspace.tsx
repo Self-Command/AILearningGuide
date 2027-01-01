@@ -306,7 +306,7 @@ export function ModuleWorkspace({ module }: { module: RegisteredModule }) {
         </div>
       </header>
 
-      <div className={`workspace-body ${store.learnOpen ? (store.learnExpanded ? "learn-is-expanded" : "") : "learn-is-closed"} ${store.chatOpen ? "chat-is-open" : ""}`}>
+      <div className={`workspace-body ${store.learnOpen ? (store.learnExpanded ? "learn-is-expanded" : "") : "learn-is-closed"}`}>
         <section className="explore-region" aria-label={`Explore ${module.title}`}>
           <div className="lab-toolbar">
             <div className="lab-toolbar__steps">

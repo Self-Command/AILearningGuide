@@ -34,18 +34,23 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
   const heading = scopedTitle ? `About ${scopedTitle}` : "Chat";
 
   return (
-    <aside className="chat-panel" aria-label="Chat">
-      <header className="chat-panel__header">
-        <div className="chat-panel__title">
-          <MessageCircle />
-          <strong>{heading}</strong>
-        </div>
-        <IconButton label="Close chat" onClick={() => setChatOpen(false)}>
-          <X />
-        </IconButton>
-      </header>
-      <div className="chat-panel__thread-list" data-chat-slot="thread-list" />
-      <div className="chat-panel__thread-view" data-chat-slot="thread-view" />
-    </aside>
+    <>
+      {/* Below 1050px the panel overlays the lab; the scrim dims it and closes the panel on click.
+          Hidden above that width by panel.css. */}
+      <button type="button" className="chat-panel__scrim" aria-label="Close chat" onClick={() => setChatOpen(false)} />
+      <aside className="chat-panel" aria-label="Chat">
+        <header className="chat-panel__header">
+          <div className="chat-panel__title">
+            <MessageCircle />
+            <strong>{heading}</strong>
+          </div>
+          <IconButton label="Close chat" onClick={() => setChatOpen(false)}>
+            <X />
+          </IconButton>
+        </header>
+        <div className="chat-panel__thread-list" data-chat-slot="thread-list" />
+        <div className="chat-panel__thread-view" data-chat-slot="thread-view" />
+      </aside>
+    </>
   );
 }
