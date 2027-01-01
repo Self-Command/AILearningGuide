@@ -80,9 +80,10 @@ export function sectionReadabilityIssues(text: string, mode: ExplanationMode, pa
  * Write one section of one reading mode.
  *
  * The model is asked for the section through `generateStructured` (which repairs Zod failures on
- * its own). The reply is then run through the section-level readability gate; a failure gets ONE
- * repair round that quotes the measured numbers, and a second failure parks the section as
- * `needs-human` with the issues. Nothing is written to `state.sections` until a reply passes.
+ * its own). The reply is then run through the section-level readability gate; a failure gets up
+ * to TWO repair rounds that quote the measured numbers, and a failure after those parks the
+ * section as `needs-human` with the issues. Nothing is written to `state.sections` until a reply
+ * passes.
  */
 export async function runContent(
   state: ContentState,
@@ -115,8 +116,11 @@ export async function runContent(
     };
   }
 
+  // Two repair rounds: the first reply from a model often misses the band by a wide margin,
+  // and one correction that quotes the measured numbers usually lands close but not inside it.
+  // Each round re-measures; a pass stops early. A third failure parks the section.
   let issues = sectionReadabilityIssues(markdown, mode);
-  if (issues.length > 0) {
+  for (let round = 0; round < 2 && issues.length > 0; round += 1) {
     repairRounds += 1;
     const repair = repairPrompt(markdown, issues.map((issue) => issue.message));
     try {

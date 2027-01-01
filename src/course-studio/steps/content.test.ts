@@ -122,6 +122,18 @@ describe("runContent", () => {
     expect(state.sections.simple["What it is"]).toBeUndefined();
   });
 
+  it("repairs on the second round when the first correction still misses the band", async () => {
+    const state = freshState();
+    const result = await runContent(
+      state,
+      deps([jsonReply(badSection), jsonReply(badSection), jsonReply(simpleGood)]),
+      { mode: "simple", sectionHeading: "What it is" },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.repairRounds).toBe(2);
+    expect(state.sections.simple["What it is"]).toBe(simpleGood);
+  });
+
   it("passes standard text that carries no markers", async () => {
     const state = freshState();
     const result = await runContent(state, deps([jsonReply(standardGood)]), { mode: "standard", sectionHeading: "What it is" });

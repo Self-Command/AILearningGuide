@@ -249,11 +249,22 @@ export function checkpointPrompt(outline: OutlineLike): PromptPair {
 }
 
 export function repairPrompt(previous: string, issues: readonly string[]): PromptPair {
+  // The readability issues quote Flesch-Kincaid numbers; a model lowers them by shortening
+  // sentences and swapping long words, so say that once here instead of leaving it to guess.
+  const readability = issues.some((issue) => /reading grade|words per sentence|-word sentence/.test(issue));
   return {
     system: SYSTEM_ROLE,
     prompt: [
       "Your previous reply did not pass validation. Fix every issue below and return the corrected reply in the same shape.",
       "",
+      ...(readability
+        ? [
+            "The reading-grade score rises with long sentences and long words. To lower it: cut every sentence to its main clause (aim for 12 to 20 words), " +
+              "replace words of three or more syllables with shorter ones where the meaning survives, and keep only the technical terms the section defines. " +
+              "Do not drop facts to reach the score.",
+            "",
+          ]
+        : []),
       "Issues:",
       ...issues.map((issue) => `- ${issue}`),
       "",
