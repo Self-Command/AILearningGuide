@@ -42,4 +42,9 @@ export const moduleGroups: ModuleGroup[] = [
     title: "Adapt and ship a model",
     description: "Fine-tuning, adapters, embeddings, alignment, RL environments, compression, and shipping",
   },
+  {
+    id: "mine",
+    title: "My courses",
+    description: "Courses you built with the studio and installed on this device.",
+  },
 ];

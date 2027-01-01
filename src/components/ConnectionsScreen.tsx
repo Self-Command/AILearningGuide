@@ -10,11 +10,9 @@ import {
   type Point,
 } from "@app/lib/module-graph";
 import { moduleGroups } from "@app/modules/groups";
-import { modules, modulesById } from "@app/modules/registry";
+import { modules, modulesById, modulesVersion } from "@app/modules/registry";
 import { useAppStore } from "@app/store/app-store";
 
-const graph = buildGraph(modules);
-const layout = layoutGraph(graph);
 const { nodeWidth, nodeHeight } = defaultLayoutOptions;
 const groupTitles = new Map(moduleGroups.map((group) => [group.id, group.title]));
 
@@ -36,13 +34,6 @@ function linePath(points: Point[]) {
 function headPath({ x, y }: Point) {
   return `M ${x - 0.3} ${y - 0.55} L ${x + 0.3} ${y - 0.55} L ${x} ${y} Z`;
 }
-
-const links = layout.links.map((link) => ({
-  ...link,
-  key: `${link.from}>${link.to}`,
-  line: linePath(link.points),
-  head: headPath(link.points[link.points.length - 1]),
-}));
 
 type Role = "none" | "selected" | "before" | "after" | "apart";
 
@@ -86,13 +77,27 @@ export function ConnectionsScreen() {
   const setFocus = useAppStore((state) => state.setConnectionsFocus);
   const progress = useAppStore((state) => state.progress);
   const reducedMotion = useAppStore((state) => state.reducedMotion);
+  // The graph is derived from `modules`, which `refreshModules()` reassigns after a user course is
+  // installed or removed. Keying on `modulesVersion` (bumped by every refresh) rebuilds the graph
+  // only then, so the map shows an installed course without re-laying out on every render.
+  const { graph, layout, links } = useMemo(() => {
+    const graph = buildGraph(modules);
+    const layout = layoutGraph(graph);
+    const links = layout.links.map((link) => ({
+      ...link,
+      key: `${link.from}>${link.to}`,
+      line: linePath(link.points),
+      head: headPath(link.points[link.points.length - 1]),
+    }));
+    return { graph, layout, links };
+  }, [modulesVersion]);
   const [zoom, setZoom] = useState(1);
   const scroller = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLButtonElement>());
   const arrived = useRef(false);
 
   const selected = focusId ? modulesById.get(focusId) : undefined;
-  const focus = useMemo(() => (selected ? focusOf(graph, selected.id) : null), [selected]);
+  const focus = useMemo(() => (selected ? focusOf(graph, selected.id) : null), [graph, selected]);
   const stateOf = (id: string) => pathState(progress[id]);
 
   // Arriving jumps straight to the right place; later selections scroll there. This is one effect so
@@ -247,7 +252,7 @@ export function ConnectionsScreen() {
           </div>
         </div>
 
-        <ConnectionsPanel focus={focus} stateOf={stateOf} onSelect={setFocus} />
+        <ConnectionsPanel focus={focus} stateOf={stateOf} onSelect={setFocus} rows={layout.rows} />
       </div>
     </main>
   );
@@ -330,10 +335,13 @@ function ConnectionsPanel({
   focus,
   stateOf,
   onSelect,
+  rows,
 }: {
   focus: Focus | null;
   stateOf: (id: string) => PathState;
   onSelect: (id: string | null) => void;
+  /** Rows in the laid-out graph, so the empty-state copy can describe the map's depth. */
+  rows: number;
 }) {
   const openModule = useAppStore((state) => state.openModule);
   const module = focus ? modulesById.get(focus.id) : undefined;
@@ -349,7 +357,7 @@ function ConnectionsPanel({
             those you have already finished.
           </p>
           <p>
-            The map reads top to bottom: {layout.rows} steps from the first lab to the last. Labs
+            The map reads top to bottom: {rows} steps from the first lab to the last. Labs
             side by side can be learned in either order.
           </p>
         </div>

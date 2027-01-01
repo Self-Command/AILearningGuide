@@ -2,8 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { moduleIcons } from "@app/components/module-icons";
+import { makePackage } from "@app/lib/course-validator/test-helpers";
 import { moduleGroups } from "./groups";
 import { modules, modulesById, modulesInGroup } from "./registry";
+import { setUserCourseCacheForTests } from "@app/user-courses/registry-merge";
+import type { StoredCourse } from "@app/user-courses/types";
 import { checkpointQuestions } from "@app/module-sdk";
 import type { ModuleState } from "@app/module-sdk";
 
@@ -43,10 +46,51 @@ describe("module registry", () => {
     );
   });
 
-  it("places every module in a declared group, and every group has modules", () => {
+  it("places every module in a declared group, and every built-in group has modules", () => {
     const declared = new Set(moduleGroups.map((group) => group.id));
     for (const module of modules) expect(declared.has(module.group)).toBe(true);
-    for (const group of moduleGroups) expect(modulesInGroup(group.id).length).toBeGreaterThan(0);
+    // "mine" is the installed user courses' group and is legitimately empty on a fresh install.
+    for (const group of moduleGroups) {
+      if (group.id === "mine") continue;
+      expect(modulesInGroup(group.id).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("merges an installed user course after the built-ins without touching them", () => {
+    const builtIns = modules.filter((module) => module.group !== "mine");
+    const record: StoredCourse = {
+      package: {
+        ...makePackage({ slug: "installed-course", title: "Installed course" }),
+        id: "user-installed-course",
+        order: 1000,
+        group: "mine",
+        source: "user",
+        folder: "installed-course",
+      },
+      installedAt: "2027-01-02T00:00:00.000Z",
+      provenance: {
+        model: "test",
+        provider: "test",
+        structuredRung: "schema",
+        startedAt: "2027-01-02T00:00:00.000Z",
+        updatedAt: "2027-01-02T00:00:00.000Z",
+        repairRounds: { outline: 0, research: 0, content: 0, lab: 0, checkpoint: 0 },
+      },
+    };
+    try {
+      setUserCourseCacheForTests([record]);
+      expect(modules).toHaveLength(builtIns.length + 1);
+      const merged = modules[modules.length - 1];
+      expect(merged.id).toBe("user-installed-course");
+      expect(merged.group).toBe("mine");
+      expect(merged.order).toBeGreaterThan(builtIns[builtIns.length - 1].order);
+      expect(modulesById.get("user-installed-course")).toBe(merged);
+      expect(modulesInGroup("mine")).toEqual([merged]);
+      // Every built-in is still present, in its original order.
+      expect(modules.filter((module) => module.group !== "mine")).toEqual(builtIns);
+    } finally {
+      setUserCourseCacheForTests([]);
+    }
   });
 
   it("names an icon the sidebar can actually resolve", () => {
