@@ -1,11 +1,13 @@
 import { ActionBarPrimitive, MessagePrimitive, ThreadPrimitive } from "@assistant-ui/react";
+import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
 import { useMemo, useState } from "react";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import type { ChatMessage, ChatThread } from "@app/chat/types";
 import { ChatError } from "@app/chat/errors";
 import { useChatRuntime, type ChatContext } from "@app/chat/runtime/use-chat-runtime";
 import { buildModel } from "@app/chat/providers/registry";
-import { isDesktop, chatRepository, chatTransport, providerConfigStore, secretStore, windowChrome } from "@app/platform";
+import { presetById } from "@app/chat/providers/presets";
+import { isDesktop, chatRepository, chatTransport, localRuntime, providerConfigStore, secretStore, windowChrome } from "@app/platform";
 import { useAppStore } from "@app/store/app-store";
 import { useChatStore } from "@app/store/chat-store";
 import { modulesById } from "@app/modules/registry";
@@ -53,7 +55,7 @@ export async function buildRequestFor(messages: readonly ChatMessage[]) {
   const config = await providerConfigStore().get(slot.providerId);
   if (!config) throw new ChatError("auth", `Provider "${slot.providerId}" is not configured.`);
   const secret = await secretStore().get(slot.providerId);
-  if (isDesktop() && !secret && configNeedsKey(slot.providerId)) {
+  if (isDesktop() && !secret && (presetById(slot.providerId as never)?.needsKey ?? true)) {
     throw new ChatError("auth", "Re-enter your API key in Settings → AI connection to chat from the desktop app.");
   }
   return {
@@ -66,9 +68,43 @@ export async function buildRequestFor(messages: readonly ChatMessage[]) {
   };
 }
 
-function configNeedsKey(providerId: string): boolean {
-  // Presets know whether a key is required; `compatible` and the cloud vendors do, local ones don't.
-  return !["ollama", "lmstudio"].includes(providerId);
+/**
+ * The action bar's Speak button, routed through the platform's engine: the Rust `speak_text`
+ * command on desktop, the Web Speech API in a browser. assistant-ui only needs `speak(text)` to
+ * hand back an object whose `cancel` stops playback.
+ */
+export function platformSpeechAdapter(): SpeechSynthesisAdapter {
+  return {
+    speak: (text) => {
+      let status: SpeechSynthesisAdapter.Status = { type: "running" };
+      const listeners = new Set<() => void>();
+      const emit = () => listeners.forEach((listener) => listener());
+      void localRuntime()
+        .speak(text)
+        .then(() => {
+          status = { type: "ended", reason: "finished" };
+          emit();
+        })
+        .catch(() => {
+          status = { type: "ended", reason: "error" };
+          emit();
+        });
+      return {
+        get status() {
+          return status;
+        },
+        cancel: () => {
+          void localRuntime().stopSpeaking();
+          status = { type: "ended", reason: "cancelled" };
+          emit();
+        },
+        subscribe: (callback) => {
+          listeners.add(callback);
+          return () => listeners.delete(callback);
+        },
+      };
+    },
+  };
 }
 
 function MessageBody({ message, onOpen }: { message: ChatMessage; onOpen: (url: string) => void }) {
@@ -99,6 +135,7 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
     isRunning: running,
     setIsRunning: setRunning,
     onThreadSwitched: (branch) => openThread(branch.id),
+    speech: platformSpeechAdapter(),
   });
 
   const suggestions = scopedModuleId ? SCOPED_SUGGESTIONS : GENERAL_SUGGESTIONS;

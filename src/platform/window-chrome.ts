@@ -32,6 +32,8 @@ export interface WindowChrome {
 }
 
 const MAC_PATTERN = /Mac|iPhone|iPad/;
+/** Only http(s) links may leave the app. A model-sourced URL must never reach `openUrl` unchecked. */
+const SAFE_EXTERNAL = /^https?:/i;
 
 /** Inert on the Web: nothing to drag, no window to resize or close. */
 export function webWindowChrome(): WindowChrome {
@@ -44,6 +46,7 @@ export function webWindowChrome(): WindowChrome {
     close: nothing,
     isNativeMacChrome: () => false,
     openExternal: async (url) => {
+      if (!SAFE_EXTERNAL.test(url)) return;
       window.open(url, "_blank", "noopener,noreferrer");
     },
   };
@@ -67,7 +70,10 @@ export function desktopWindowChrome(
     minimize: () => getWindow().minimize(),
     close: () => getWindow().close(),
     isNativeMacChrome: () => isMac,
-    openExternal: (url) => openUrl(url),
+    openExternal: async (url) => {
+      if (!SAFE_EXTERNAL.test(url)) return;
+      await openUrl(url);
+    },
   };
 }
 

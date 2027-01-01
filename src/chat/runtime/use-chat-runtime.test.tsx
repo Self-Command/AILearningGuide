@@ -4,7 +4,8 @@ import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage, ChatPart, ChatThread } from "@app/chat/types";
 import type { ChatRepository, ChatRequest, ChatStreamCallbacks, ChatTransport } from "@app/platform";
-import { useChatRuntime } from "./use-chat-runtime";
+import { useChatRuntime, type ChatRuntimeDeps } from "./use-chat-runtime";
+import { ChatError } from "@app/chat/errors";
 
 type TextOf = (m: ChatMessage) => string;
 const textOf: TextOf = (m) =>
@@ -109,12 +110,14 @@ function Harness({
   repository,
   thread,
   onThreadSwitched,
+  buildRequest,
   expose,
 }: {
   transport: ChatTransport;
   repository: ChatRepository;
   thread: ChatThread;
   onThreadSwitched?: (t: ChatThread) => void;
+  buildRequest?: ChatRuntimeDeps["buildRequest"];
   expose: (api: {
     messages: ChatMessage[];
     isRunning: boolean;
@@ -132,7 +135,9 @@ function Harness({
     transport,
     repository,
     context: undefined,
-    buildRequest: (msgs, abortSignal) => ({ threadId: thread.id, messages: Array.from(msgs), moduleId: null, model: {} as never, providerId: "openai", modelId: "m", abortSignal }),
+    buildRequest:
+      buildRequest ??
+      ((msgs, abortSignal) => ({ threadId: thread.id, messages: Array.from(msgs), moduleId: null, model: {} as never, providerId: "openai", modelId: "m", abortSignal })),
     isRunning,
     setIsRunning,
     onThreadSwitched,
@@ -273,5 +278,36 @@ describe("useChatRuntime", () => {
       captured[2].callbacks.onEnd({ ...api.messages.at(-1)!, status: "complete", parts: [{ type: "text", text: "a1 edited" }] });
       await editPromise;
     });
+  });
+
+  it("settles the thread with the error text when the request cannot be built", async () => {
+    // Desktop hits this on every chat (the keychain read-back is null) and Web hits it when no
+    // model slot is configured. There is no transport yet, so nothing else would report it.
+    const { transport } = manualTransport();
+    const { repo } = fakeRepository();
+    const thread = await repo.createThread({ title: "T", moduleId: "attention", backend: "openai" });
+    const stream = vi.fn(transport.stream);
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(
+      <Harness
+        transport={{ ...transport, stream }}
+        repository={repo}
+        thread={thread}
+        onThreadSwitched={undefined}
+        buildRequest={async () => {
+          throw new ChatError("auth", "Re-enter your API key in Settings → AI connection to chat from the desktop app.");
+        }}
+        expose={(a) => (api = a)}
+      />,
+    );
+    await act(async () => {
+      await api!.send("hello");
+    });
+    const assistant = api!.messages.at(-1)!;
+    expect(assistant.role).toBe("assistant");
+    expect(assistant.status).toBe("error");
+    expect(textOf(assistant)).toContain("Re-enter your API key");
+    expect(api!.isRunning).toBe(false);
+    expect(stream).not.toHaveBeenCalled();
   });
 });

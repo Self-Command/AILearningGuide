@@ -15,6 +15,18 @@ describe("windowChrome", () => {
     expect(webWindowChrome().isNativeMacChrome()).toBe(false);
   });
 
+  it("web openExternal refuses non-http(s) URLs and opens safe ones in a new tab", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const chrome = webWindowChrome();
+    await chrome.openExternal("javascript:alert(1)");
+    await chrome.openExternal("file:///etc/passwd");
+    await chrome.openExternal("/relative/path");
+    expect(open).not.toHaveBeenCalled();
+    await chrome.openExternal("https://example.com/doc?a=1");
+    expect(open).toHaveBeenCalledWith("https://example.com/doc?a=1", "_blank", "noopener,noreferrer");
+    open.mockRestore();
+  });
+
   it("desktop chrome reports native mac chrome on a Mac user agent", () => {
     expect(desktopWindowChrome(inert, "Mozilla/5.0 (Macintosh)", "MacIntel").desktop).toBe(true);
     expect(

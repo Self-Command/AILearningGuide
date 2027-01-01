@@ -1,7 +1,9 @@
 import { useMemo, useRef } from "react";
 import type { AppendMessage, AssistantRuntime, ExternalStoreAdapter } from "@assistant-ui/react";
+import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
 import { useExternalStoreRuntime } from "@assistant-ui/react";
 import type { ChatMessage, ChatPart, ChatThread } from "@app/chat/types";
+import { ChatError } from "@app/chat/errors";
 import type { ChatRepository, ChatRequest, ChatStreamHandle, ChatTransport } from "@app/platform";
 import { toThreadMessageLike } from "./convert-message";
 
@@ -27,6 +29,8 @@ export interface ChatRuntimeDeps {
   onThreadSwitched?: (thread: ChatThread) => void;
   /** Id generator; injectable so tests get deterministic ids. */
   newId?: () => string;
+  /** Text-to-speech for the action bar's Speak button; the host wires it to the platform's engine. */
+  speech?: SpeechSynthesisAdapter;
 }
 
 /** The mutable half of the runtime that must survive re-renders: the in-flight run. */
@@ -96,7 +100,20 @@ async function startRun(
       ),
     );
 
-  const request = await deps.buildRequest(requestMessages, controller.signal);
+  // A failed request build (no model configured, a desktop key the app cannot read back) has no
+  // transport to report it, so the error must be written into the placeholder here or the
+  // thread would sit at `streaming` with the composer stuck on Stop.
+  let request: Omit<ChatRequest, "abortSignal">;
+  try {
+    request = await deps.buildRequest(requestMessages, controller.signal);
+  } catch (error) {
+    const text = error instanceof ChatError ? error.message : String(error);
+    patch((message) => ({ ...message, status: "error", parts: [{ type: "text", text }] }));
+    deps.setIsRunning(false);
+    state.handle = null;
+    state.streamed = [];
+    return;
+  }
   if (controller.signal.aborted) {
     deps.setIsRunning(false);
     return;
@@ -119,8 +136,14 @@ async function startRun(
         state.handle = null;
         state.streamed = [];
       },
-      onError: () => {
-        patch((message) => ({ ...message, status: "error" }));
+      onError: (error) => {
+        // Say why, not just that it failed: the transport's message is the readable reason.
+        const text = error.message;
+        patch((message) => ({
+          ...message,
+          status: "error",
+          parts: message.parts.length > 0 ? message.parts : [{ type: "text", text }],
+        }));
         deps.setIsRunning(false);
         state.handle = null;
         state.streamed = [];
@@ -147,6 +170,7 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
       return deps().isRunning;
     },
     convertMessage: toThreadMessageLike,
+    adapters: deps().speech ? { speech: deps().speech } : undefined,
     onNew: async (append) => {
       const text = appendedText(append).trim();
       if (!text) return;
