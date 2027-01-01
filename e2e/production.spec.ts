@@ -156,13 +156,12 @@ test("the provider list offers every preset", async ({ page }) => {
   await expect(listbox).toBeHidden();
 });
 
-test("a lab opens, its lesson renders, and the guide answers with the model", async ({ page }) => {
-  await visit(page, "/#/attention");
-  await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
-  await expect(page.getByText(/After this lab, you can/)).toBeVisible();
-  await shot(page, "lab-attention");
-
-  // Configure the provider through Settings, as a user does.
+/**
+ * Configures the provider through the Settings page exactly as a learner does: vendor, key,
+ * model, store, then the three job slots. Every test starts from a fresh browser profile, so
+ * each one that talks to the model goes through this.
+ */
+async function configureProvider(page: Page) {
   await visit(page, "/#/settings?tab=connection");
   await page.locator('button[aria-labelledby^="cloud-provider-label"]').click();
   await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(PROVIDER)}`, "i") }).click();
@@ -192,7 +191,15 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
   await pickSlot(page, "generate");
   await pickSlot(page, "review");
   await shot(page, "settings-slots");
+}
 
+test("a lab opens, its lesson renders, and the guide answers with the model", async ({ page }) => {
+  await visit(page, "/#/attention");
+  await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
+  await expect(page.getByText(/After this lab, you can/)).toBeVisible();
+  await shot(page, "lab-attention");
+
+  await configureProvider(page);
   // Back to the lab and ask the guide something the lesson answers.
   await visit(page, "/#/attention");
   await openChat(page);
@@ -228,6 +235,7 @@ test("web search is wired and returns a cited answer", async ({ page }) => {
 
 test("the studio builds a course through the guide, the learner validates it, and it is installed", async ({ page }) => {
   test.setTimeout(20 * 60_000);
+  await configureProvider(page);
   await visit(page, "/#/attention");
   await openChat(page);
   await panel(page).getByRole("tab", { name: "Studio" }).click();

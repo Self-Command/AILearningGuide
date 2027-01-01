@@ -11,6 +11,7 @@ import { presetById } from "@app/chat/providers/presets";
 import { isDesktop, chatRepository, chatTransport, localRuntime, providerConfigStore, secretStore, settingsSync, windowChrome } from "@app/platform";
 import { useAppStore } from "@app/store/app-store";
 import { useChatStore } from "@app/store/chat-store";
+import { useCourseStudioStore } from "@app/store/course-studio-store";
 import { modules, modulesById, modulesBySlug } from "@app/modules/registry";
 import { Composer } from "./Composer";
 import { MessageParts } from "./MessageParts";
@@ -172,6 +173,9 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
     web: webSearch,
     onApprovalGate: useCallback((handle: ApprovalGateHandle) => setApproval(handle), []),
     courseToolDeps,
+    // The studio tools (course_start, course_confirm, course_regenerate, course_status) act on
+    // the same store the Studio tab shows, read live per request.
+    studioToolDeps: () => useCourseStudioStore,
     webToolDeps: () => ({ secretStore: secretStore(), settings: settingsSync() }),
     buildRequest: (next) => buildRequestFor(next),
     isRunning: running,

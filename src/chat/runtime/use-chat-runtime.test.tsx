@@ -129,6 +129,7 @@ function Harness({
   web,
   courseToolDeps,
   webToolDeps,
+  studioToolDeps,
   expose,
 }: {
   transport: ChatTransport;
@@ -140,6 +141,7 @@ function Harness({
   web?: boolean;
   courseToolDeps?: ChatRuntimeDeps["courseToolDeps"];
   webToolDeps?: ChatRuntimeDeps["webToolDeps"];
+  studioToolDeps?: ChatRuntimeDeps["studioToolDeps"];
   expose: (api: {
     messages: ChatMessage[];
     isRunning: boolean;
@@ -163,6 +165,7 @@ function Harness({
     context,
     web: web ?? false,
     courseToolDeps,
+    studioToolDeps,
     webToolDeps: webToolDeps ?? (() => ({ secretStore: fakeSecretStore(), settings: { getSetting: async () => null, setSetting: async () => undefined } })),
     onApprovalGate: (handle) => {
       gateRef.current = handle;
@@ -414,7 +417,7 @@ describe("useChatRuntime", () => {
      modulesBySlug: new Map([["second-lab", { id: "second-lab", slug: "second-lab", title: "Second Lab", steps: ["One"] }]]),
    });
 
-   async function sendAndGetStream(options: { web?: boolean; context?: ChatRuntimeDeps["context"]; live?: { current: string } }) {
+   async function sendAndGetStream(options: { web?: boolean; context?: ChatRuntimeDeps["context"]; live?: { current: string }; studioToolDeps?: ChatRuntimeDeps["studioToolDeps"] }) {
      const { transport, captured } = manualTransport();
      const { repo } = fakeRepository();
      const thread = await repo.createThread({ title: "T", moduleId: "attention", backend: "openai" });
@@ -427,6 +430,7 @@ describe("useChatRuntime", () => {
          web={options.web}
          context={options.context}
          courseToolDeps={courseDeps}
+         studioToolDeps={options.studioToolDeps}
          expose={(a) => (api = a)}
        />,
      );
@@ -454,6 +458,22 @@ describe("useChatRuntime", () => {
      const names = (request.tools ?? []).map((tool) => tool.name);
      expect(names).toContain("web_search");
      expect(names).toContain("read_url");
+   });
+
+   it("offers the studio tools whenever the host wires the studio store", async () => {
+     const studioStore = {
+       getState: () => ({
+         state: null,
+         error: null,
+         start: async () => undefined,
+         confirmA: async () => undefined,
+         confirmB: () => undefined,
+         regenerate: async () => undefined,
+       }),
+     } as never;
+     const { request } = await sendAndGetStream({ studioToolDeps: () => studioStore });
+     const names = (request.tools ?? []).map((tool) => tool.name);
+     expect(names).toEqual(expect.arrayContaining(["course_start", "course_confirm", "course_regenerate", "course_status"]));
    });
   it("flags a needsApproval call pending, then approved, and only then lets the tool run", async () => {
       const run = await sendAndGetStream({

@@ -8,6 +8,7 @@ import type { ChatRepository, ChatRequest, ChatStreamHandle, ChatTransport, Secr
 import type { ApprovalGate, ToolDefinition } from "@app/chat/tools/types";
 import { toolIsSelected } from "@app/chat/tools/registry";
 import { createCourseTools, type CourseToolDeps } from "@app/chat/tools/course";
+import { createCourseStudioTools, type CourseStudioStoreSlice } from "@app/chat/tools/course-studio-tools";
 import { createWebSearchTool } from "@app/chat/tools/web-search";
 import { createReadUrlTool } from "@app/chat/tools/read-url";
 import { toThreadMessageLike } from "./convert-message";
@@ -32,6 +33,8 @@ export interface ChatRuntimeDeps {
   /** Live accessor for the course tools' deps, called per request so `get_current_lab_state`
    *  reports the lab open at send time rather than the one open at mount. */
   courseToolDeps?: () => CourseToolDeps;
+  /** The course studio's store, read per request; absent = the studio tools are not offered. */
+  studioToolDeps?: () => CourseStudioStoreSlice;
   /** Live accessor for the web tools' deps (secret store + settings). The host supplies the
    *  platform's instances; the runtime itself imports nothing from the platform layer. */
   webToolDeps?: () => { secretStore: SecretStore; settings: Pick<SettingsSync, "getSetting"> };
@@ -77,6 +80,7 @@ function buildTools(deps: ChatRuntimeDeps): ToolDefinition[] {
     built.push(createWebSearchTool(web), createReadUrlTool(web));
   }
   if (deps.courseToolDeps) built.push(...createCourseTools(deps.courseToolDeps()));
+  if (deps.studioToolDeps) built.push(...createCourseStudioTools({ store: deps.studioToolDeps() }));
   return built.filter((tool) => toolIsSelected(tool.name, selection));
 }
 
