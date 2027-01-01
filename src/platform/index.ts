@@ -17,3 +17,10 @@ export { desktopWindowChrome, webWindowChrome, windowChrome } from "./window-chr
 export type { ChromeWindow, WindowChrome } from "./window-chrome";
 export { chatRepository, desktopChatRepository, webChatRepository } from "./chat-repository";
 export type { ChatRepository } from "./chat-repository";
+export {
+  desktopProviderConfigStore,
+  providerConfigStore,
+  webProviderConfigStore,
+  webSlotModels,
+} from "./provider-config";
+export type { ModelSlot, ProviderConfigStore, SlotModel, SlotModels } from "./provider-config";
