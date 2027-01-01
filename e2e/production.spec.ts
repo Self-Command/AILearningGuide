@@ -161,16 +161,21 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
   await page.getByRole("button", { name: /^Provider\b/i }).click();
   await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(PROVIDER)}`, "i") }).click();
   await page.getByLabel(/API key/i).first().fill(API_KEY);
-  await page.getByRole("button", { name: /Store securely/i }).first().click();
-  await expect(page.locator(".provider-status").first()).toContainText(/in this browser|OS keychain/i, { timeout: 10_000 });
-  await shot(page, "settings-key-stored");
-
+  // Vendors with curated models show a Model select; one without shows a free-text Model ID.
+  // Either way the form refuses to store until a model is chosen, so pick it before "Store securely".
+  const modelSelect = page.getByRole("button", { name: /^Model\b/i });
+  if (await modelSelect.isVisible().catch(() => false)) {
+    await modelSelect.click();
+    await page.getByRole("option").filter({ has: page.locator("strong", { hasText: new RegExp(`^${escapeRegExp(MODEL)}$`) }) }).click();
+  }
   const modelField = page.getByLabel(/Model ID/i).first();
   if (await modelField.isVisible().catch(() => false)) {
     await modelField.fill(MODEL);
-    await page.getByRole("button", { name: /Store securely/i }).first().click();
-    await expect(page.locator(".provider-status").first()).toContainText(/in this browser|OS keychain/i, { timeout: 10_000 });
   }
+  await shot(page, "settings-filled");
+  await page.getByRole("button", { name: /Store securely/i }).first().click();
+  await expect(page.locator(".provider-status").first()).toContainText(/in this browser|OS keychain/i, { timeout: 10_000 });
+  await shot(page, "settings-key-stored");
   await expect(page.locator(".provider-connection")).toContainText("Cloud guide ready");
   await expect(page.locator(".provider-connection")).toContainText(new RegExp(escapeRegExp(MODEL), "i"));
 

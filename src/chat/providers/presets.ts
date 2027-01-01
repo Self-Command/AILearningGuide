@@ -59,7 +59,7 @@ export const providerPresets: ProviderPreset[] = [
       "HTTP-Referer": "https://github.com/Fazmin/AILearningGuide",
       "X-Title": "Discover AI",
     },
-    staticModels: [],
+    staticModels: ["openai/gpt-5.6-terra", "anthropic/claude-sonnet-5", "deepseek/deepseek-chat"],
   },
   {
     id: "deepseek",
@@ -68,7 +68,7 @@ export const providerPresets: ProviderPreset[] = [
     baseUrl: "https://api.deepseek.com/v1",
     modelsPath: "/models",
     needsKey: true,
-    staticModels: [],
+    staticModels: ["deepseek-chat", "deepseek-reasoner"],
   },
   {
     id: "groq",
@@ -77,7 +77,7 @@ export const providerPresets: ProviderPreset[] = [
     baseUrl: "https://api.groq.com/openai/v1",
     modelsPath: "/models",
     needsKey: true,
-    staticModels: [],
+    staticModels: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"],
   },
   {
     id: "together",
@@ -86,7 +86,7 @@ export const providerPresets: ProviderPreset[] = [
     baseUrl: "https://api.together.xyz/v1",
     modelsPath: "/models",
     needsKey: true,
-    staticModels: [],
+    staticModels: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "deepseek-ai/DeepSeek-V3"],
   },
   {
     id: "mistral",
@@ -95,7 +95,7 @@ export const providerPresets: ProviderPreset[] = [
     baseUrl: "https://api.mistral.ai/v1",
     modelsPath: "/models",
     needsKey: true,
-    staticModels: [],
+    staticModels: ["mistral-large-latest", "mistral-small-latest"],
   },
   {
     id: "xai",
@@ -104,7 +104,7 @@ export const providerPresets: ProviderPreset[] = [
     baseUrl: "https://api.x.ai/v1",
     modelsPath: "/models",
     needsKey: true,
-    staticModels: [],
+    staticModels: ["grok-4", "grok-3-mini"],
   },
   {
     id: "ollama",
