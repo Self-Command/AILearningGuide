@@ -918,7 +918,9 @@ pub fn run() {
             user_courses::user_course_list,
             user_courses::user_course_read,
             user_courses::user_course_write,
-            user_courses::user_course_delete
+            user_courses::user_course_delete,
+            user_courses::user_index_rebuild,
+            user_courses::search_user_content
         ])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {

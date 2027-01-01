@@ -12,7 +12,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use rusqlite::{Connection, OpenFlags};
 use tauri::{AppHandle, Manager};
+
+use crate::search_index::{self, IndexedDocument, SearchHit};
 
 /// A course id is `user-` followed by the kebab-case slug. Anything else is refused before it
 /// touches the filesystem.
@@ -94,6 +97,39 @@ fn courses_root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
+/// `<app_data_dir>/user-index.sqlite` — a SEPARATE, writable FTS index for installed courses.
+/// The packaged `content-index.sqlite` stays read-only and untouched; this file is rebuilt from
+/// scratch on every `user_index_rebuild` so an uninstall can never leave a stale row behind.
+fn user_index_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("user-index.sqlite"))
+        .map_err(|error| error.to_string())
+}
+
+/// Replaces the user index with `documents`. The file is removed first so a course that was
+/// uninstalled since the last rebuild cannot survive in the old FTS table.
+pub(crate) fn rebuild_user_index_in(path: &Path, documents: &[IndexedDocument]) -> Result<usize, String> {
+    if path.exists() {
+        fs::remove_file(path).map_err(|error| error.to_string())?;
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let connection = Connection::open(path).map_err(|error| error.to_string())?;
+    search_index::populate_documents(&connection, documents)
+}
+
+/// Queries the user index read-only. A missing file simply means no course is installed yet.
+pub(crate) fn search_user_index_in(path: &Path, query: &str, limit: i64) -> Result<Vec<SearchHit>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|error| error.to_string())?;
+    search_index::search_documents(&connection, query, limit)
+}
+
 /// The ids of every installed course. The WebView reads each one's JSON with `user_course_read`.
 #[tauri::command]
 pub(crate) fn user_course_list(app: AppHandle) -> Result<Vec<String>, String> {
@@ -122,6 +158,27 @@ pub(crate) fn user_course_write(app: AppHandle, id: String, json: String) -> Res
 pub(crate) fn user_course_delete(app: AppHandle, id: String) -> Result<(), String> {
     let root = courses_root(&app)?;
     delete_in(&root, &id)
+}
+
+/// Replaces the writable user-course search index with the documents the WebView built.
+/// `json_docs` is a bare array of indexed documents (the same shape the packaged index stores).
+#[tauri::command]
+pub(crate) fn user_index_rebuild(app: AppHandle, json_docs: String) -> Result<usize, String> {
+    let documents: Vec<IndexedDocument> = serde_json::from_str(&json_docs)
+        .map_err(|error| format!("User search documents are invalid: {error}"))?;
+    let path = user_index_path(&app)?;
+    rebuild_user_index_in(&path, &documents)
+}
+
+/// Searches the installed courses' index. Returns nothing when no index exists yet.
+#[tauri::command]
+pub(crate) fn search_user_content(
+    app: AppHandle,
+    query: String,
+    limit: Option<i64>,
+) -> Result<Vec<SearchHit>, String> {
+    let path = user_index_path(&app)?;
+    search_user_index_in(&path, &query, limit.unwrap_or(32).clamp(1, 80))
 }
 
 #[cfg(test)]
@@ -183,6 +240,52 @@ mod tests {
     fn lists_nothing_when_the_courses_folder_does_not_exist() {
         let root = temp_root("empty");
         assert!(list_in(&root).unwrap().is_empty());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn one_document(id: &str, body: &str) -> IndexedDocument {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "kind": "learn",
+            "title": "Zorbulon",
+            "subtitle": "Standard · Zorbulon Basics",
+            "body": body,
+            "moduleId": "user-zorbulon-basics",
+            "moduleTitle": "Zorbulon Basics",
+            "moduleSlug": "zorbulon-basics",
+            "groupId": "mine",
+            "mode": "standard",
+            "section": "What it is",
+            "stepIndex": null,
+            "term": null,
+            "cardLabel": null,
+            "screen": null,
+            "settingsTab": null,
+            "rankBoost": 1.15
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn user_index_round_trips_and_replaces_stale_documents() {
+        let root = temp_root("user-index");
+        let path = root.join("user-index.sqlite");
+
+        // No index yet: a search is empty rather than an error.
+        assert!(search_user_index_in(&path, "zorbulon", 8).unwrap().is_empty());
+
+        assert_eq!(
+            rebuild_user_index_in(&path, &[one_document("user:zorbulon-basics:learn:standard:what-it-is", "a zorbulon unit")]).unwrap(),
+            1
+        );
+        let hits = search_user_index_in(&path, "zorbulon", 8).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "user:zorbulon-basics:learn:standard:what-it-is");
+        assert_eq!(hits[0].group_id.as_deref(), Some("mine"));
+
+        // Rebuilding with a different document set drops the old row entirely.
+        rebuild_user_index_in(&path, &[one_document("user:other:learn:standard:what-it-is", "nothing about the old term")]).unwrap();
+        assert!(search_user_index_in(&path, "zorbulon", 8).unwrap().is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
 }
