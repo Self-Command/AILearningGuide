@@ -107,8 +107,17 @@
 
 ### 5.0 平台策略
 
-• `PlatformAdapter` 接口：`streamChat(request, callbacks)`、`listModels(provider)`、`probeCapabilities(provider, model)`、`storeSecret / readSecret / deleteSecret`、`webSearch(query)`、`readUrl(url)`、`verifyReference(ref)`、`courseRepository`、`localModel`（Web 为 null）。
-• 核心代码禁止直接出现 `window.__TAURI_INTERNALS__`；现有 8 处分叉（`app-store.ts`、`search/client.ts`、`lib/local-ai.ts`、`lib/speech.ts`、`CloudProviderSettings.tsx`、`ModuleWorkspace.tsx`、`TitleBar.tsx`）收敛到 adapter 边界。
+• **平台适配按能力拆分为一组小接口**（2026-01-01 修订：原"单一 `PlatformAdapter`"会把窗口拖拽、TTS 与 LLM 传输混在一个 15+ 方法的接口里，故拆分）。每个接口由 `src/platform/` 下的工厂按运行环境返回 Web 或桌面实现；核心代码只依赖接口。
+  • 阶段 2 定义并落地（收敛现有分叉）：
+    • `SecretStore`：`set(provider, secret)` / `get(provider)` / `delete(provider)` / `has(provider)`。Web = `localStorage`（键名前缀 `secret:`）；桌面 = Rust `set_provider_secret` / `has_provider_secret` / `delete_provider_secret`（keychain）。
+    • `SettingsSync`：`setSetting(key, value)` / `upsertProgress(record)`。Web = no-op（zustand persist 已覆盖）；桌面 = Rust `set_setting` / `upsert_module_progress`。
+    • `LocalRuntime`：`isDesktop` / `localAiStatus()` / `localChat(request, onChunk)` / `installLocalAi()` 等本地模型操作 / `speak(text)` / `stopSpeaking()` / `searchContent(query, limit)`。Web：本地模型为 `null`，`speak` 走 Web Speech API，`searchContent` 走打包索引；桌面：走 Rust 命令。
+    • `WindowChrome`：`startDragging()` / `toggleMaximize()` / `minimize()` / `close()` / `isNativeMacChrome()`。Web = no-op / `false`；桌面 = `@tauri-apps/api/window`。
+  • 后续阶段按需新增（不在阶段 2 定义，避免凭空设计）：
+    • `ChatTransport`（阶段 3）：`streamChat` / `listModels` / `probeCapabilities`。
+    • `WebTools`（阶段 4）：`webSearch` / `readUrl` / `verifyReference`。
+    • `CourseRepository`（阶段 5）：用户课程的读写与导入导出。
+• 核心代码禁止直接出现 `window.__TAURI_INTERNALS__`；该判断只允许出现在 `src/platform/detect.ts` 一处。现有 8 处分叉（`app-store.ts`、`search/client.ts`、`lib/local-ai.ts`、`lib/speech.ts`、`CloudProviderSettings.tsx`、`ModuleWorkspace.tsx`、`TitleBar.tsx`）在阶段 2 收敛到上述接口；`ChatTransport` 相关分叉（`ModuleWorkspace` 的 `cloud_chat` 调用）留到阶段 3 随 chat 重构一并处理。
 • **Web 端威胁模型（用户须知，设置页明示）**：API key 存 `localStorage`，任何能在该浏览器执行脚本的扩展或 XSS 都能读取；桌面版存系统钥匙串。两端功能一致，安全强度不同。
 • **Web 端 CORS 边界**：主流厂商 API 允许浏览器直连；自建网关若不返回 CORS 头则不可用，连接测试需给出明确提示并建议桌面版。
 • **本地模型仅桌面端**（现状不变）。
