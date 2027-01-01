@@ -116,15 +116,15 @@ fn initialize_database(connection: &Connection) -> rusqlite::Result<()> {
 }
 
 /// `ALTER TABLE … ADD COLUMN` has no `IF NOT EXISTS` in SQLite, so each statement runs only
-/// when `pragma_table_info` reports the column absent. The file is parsed by splitting on
-/// `;` and matching `ALTER TABLE <t> ADD COLUMN <c>`; anything that does not match is applied
-/// as-is (there is nothing else in the file today, and failing loudly beats skipping silently).
+/// when `pragma_table_info` reports the column absent. Comment lines are stripped BEFORE the
+/// text is split on `;`, so a `;` inside a comment can never produce a bogus fragment (a
+/// first version split first and a `;` in a comment made the app fail to start). Each
+/// remaining statement is matched as `ALTER TABLE <t> ADD COLUMN <c>`; anything that does not
+/// match is applied as-is (there is nothing else in the file today, and failing loudly beats
+/// skipping silently).
 fn apply_chat_parts_migration(connection: &Connection) -> rusqlite::Result<()> {
-    for statement in CHAT_PARTS_MIGRATION
-        .split(';')
-        .map(str::trim)
-        .filter(|statement| !statement.is_empty() && !statement.starts_with("--"))
-    {
+    let without_comments = strip_sql_comment_lines(CHAT_PARTS_MIGRATION);
+    for statement in without_comments.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let Some((table, column)) = alter_target(statement) else {
             connection.execute_batch(statement)?;
             continue;
@@ -134,6 +134,15 @@ fn apply_chat_parts_migration(connection: &Connection) -> rusqlite::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Drops every line whose trimmed form starts with `--` (the only comment style these
+/// migrations use), then rejoins the rest. Must run before any `;`-splitting.
+fn strip_sql_comment_lines(sql: &str) -> String {
+    sql.lines()
+        .filter(|line| !line.trim_start().starts_with("--"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Splits `ALTER TABLE chat_messages ADD COLUMN parts_json TEXT` into `("chat_messages", "parts_json")`.
@@ -1007,19 +1016,30 @@ mod tests {
             model: Some("gpt-5.6-terra".into()),
             provider: Some("openai".into()),
         };
-        append_chat_message_in(&mut connection, &message("partial", None)).unwrap();
-        append_chat_message_in(&mut connection, &message("complete", Some(r#"[{"type":"text"}]"#))).unwrap();
-
-        let (count, content, parts): (i64, String, Option<String>) = connection
-            .query_row(
+        let read = |db: &Connection| -> (i64, String, Option<String>) {
+            db.query_row(
                 "SELECT COUNT(*), MAX(content), MAX(parts_json) FROM chat_messages WHERE id = 'm1'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
-            .unwrap();
+            .unwrap()
+        };
+
+        // First append carries parts and must store them.
+        append_chat_message_in(&mut connection, &message("partial", Some(r#"[{"type":"text"}]"#))).unwrap();
+        let (count, content, parts) = read(&connection);
+        assert_eq!(count, 1);
+        assert_eq!(content, "partial");
+        assert_eq!(parts.as_deref(), Some(r#"[{"type":"text"}]"#));
+
+        // Second append with the same id updates in place AND, carrying no parts, clears
+        // the stored parts_json — the direction Task 2's updateMessage relies on when a
+        // streamed reply is replaced by plain text.
+        append_chat_message_in(&mut connection, &message("complete", None)).unwrap();
+        let (count, content, parts) = read(&connection);
         assert_eq!(count, 1, "a second append with the same id must update, not insert");
         assert_eq!(content, "complete");
-        assert_eq!(parts.as_deref(), Some(r#"[{"type":"text"}]"#));
+        assert_eq!(parts, None, "a later append without parts must clear the stored parts_json");
     }
 
     #[test]
