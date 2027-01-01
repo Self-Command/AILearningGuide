@@ -1,0 +1,139 @@
+import { create } from "zustand";
+import type { ExplanationMode } from "@app/lib/course-validator/types";
+import type { Brief } from "@app/course-studio/prompts";
+import {
+  confirmA,
+  confirmB,
+  createStudioState,
+  regenerate,
+  runStep,
+  type StudioDeps,
+} from "@app/course-studio/pipeline";
+import { toPackage } from "@app/course-studio/to-package";
+import type { StudioState, StudioStep } from "@app/course-studio/types";
+import type { ModelSlot } from "@app/platform/provider-config";
+import { buildModel } from "@app/chat/providers/registry";
+import { probeCapabilities } from "@app/chat/providers/capabilities";
+import { providerConfigStore, secretStore } from "@app/platform";
+import { modules } from "@app/modules/registry";
+import type { PromptModule } from "@app/course-studio/prompts";
+
+export type RegenerateTarget = StudioStep | { mode: ExplanationMode; sectionHeading: string };
+
+/**
+ * Resolves the model deps for one call from the user's `generate` slot: whichever provider and
+ * model they picked, probed once for its structured-output rung. The pipeline never sees a
+ * provider; this getter is the only place the two meet.
+ */
+export type StudioDepsGetter = (signal?: AbortSignal) => Promise<StudioDeps>;
+
+let depsOverride: StudioDepsGetter | null = null;
+
+/** Test seam. Production code leaves it null and `defaultDeps` runs. */
+export function setStudioDepsForTests(getter: StudioDepsGetter | null) {
+  depsOverride = getter;
+}
+
+const DEFAULT_RUNG: StudioDeps["rung"] = "schema";
+
+async function defaultDeps(signal?: AbortSignal, brief?: Brief): Promise<StudioDeps> {
+  const config = providerConfigStore();
+  const slot = (await config.slotModels()).generate;
+  if (!slot) {
+    throw new Error("Choose a model for the generate slot in Settings → AI connection before building a course.");
+  }
+  const providerConfig = await config.get(slot.providerId);
+  const secret = await secretStore().get(slot.providerId);
+  const model = buildModel(
+    { id: slot.providerId, baseUrl: providerConfig?.baseUrl ?? "", model: slot.modelId, enabled: true, extraHeaders: providerConfig?.extraHeaders },
+    secret,
+  );
+  const rung = providerConfig?.capabilities?.structuredOutput ?? DEFAULT_RUNG;
+  return {
+    model,
+    rung,
+    modules: modules as unknown as readonly PromptModule[],
+    signal,
+    brief,
+    fetchFn: fetch,
+  };
+}
+
+interface CourseStudioState {
+  state: StudioState | null;
+  brief: Brief | null;
+  userCourseCount: number;
+  busy: boolean;
+  error: string | null;
+  start(slug: string, title: string, brief: Brief): Promise<void>;
+  runStep(step: StudioStep): Promise<void>;
+  confirmA(): void;
+  confirmB(): void;
+  regenerate(target: RegenerateTarget): Promise<void>;
+  dismiss(): void;
+  setBrief(brief: Brief): void;
+  setUserCourseCount(count: number): void;
+  toPackage(): ReturnType<typeof toPackage> | null;
+}
+
+async function depsFor(signal?: AbortSignal): Promise<StudioDeps> {
+  const brief = useCourseStudioStore.getState().brief ?? undefined;
+  return depsOverride ? depsOverride(signal) : defaultDeps(signal, brief);
+}
+
+export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
+  state: null,
+  brief: null,
+  userCourseCount: 0,
+  busy: false,
+  error: null,
+  start: async (slug, title, brief) => {
+    set({ busy: true, error: null, brief });
+    try {
+      const state = createStudioState(slug, title);
+      const next = await runStep("outline", state, await depsFor());
+      set({ state: next, busy: false });
+    } catch (error) {
+      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  runStep: async (step) => {
+    const current = get().state;
+    if (!current) return;
+    set({ busy: true, error: null });
+    try {
+      const next = await runStep(step, current, await depsFor());
+      set({ state: next, busy: false });
+    } catch (error) {
+      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  confirmA: () => {
+    const current = get().state;
+    if (!current) return;
+    set({ state: confirmA(current) });
+  },
+  confirmB: () => {
+    const current = get().state;
+    if (!current) return;
+    set({ state: confirmB(current, get().userCourseCount) });
+  },
+  regenerate: async (target) => {
+    const current = get().state;
+    if (!current) return;
+    set({ busy: true, error: null });
+    try {
+      const next = await regenerate(current, target, await depsFor());
+      set({ state: next, busy: false });
+    } catch (error) {
+      set({ busy: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  },
+  dismiss: () => set({ state: null, brief: null, error: null, busy: false }),
+  setBrief: (brief) => set({ brief }),
+  setUserCourseCount: (userCourseCount) => set({ userCourseCount }),
+  toPackage: () => {
+    const current = get().state;
+    return current ? toPackage(current, get().userCourseCount) : null;
+  },
+}));

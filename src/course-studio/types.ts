@@ -55,7 +55,7 @@ export interface StudioState {
   sections: Record<ExplanationMode, Record<string, string>>;
   lab?: { source: string; cardInfo: Record<string, CourseCardInfo> };
   checkpoint?: CourseCheckpoint[];
-  issues: Issue[];
+  issues: Array<Issue | StudioIssue>;
   provenance: Provenance;
   /** Confirmation point A: the learner approved the outline (and its reference list) before research runs. */
   confirmedA: boolean;
@@ -69,7 +69,12 @@ export interface StudioState {
  * failed verification are pipeline concerns, so they carry a `studio/` code and never reach
  * `validateCourse`.
  */
-export type StudioIssueCode = "studio/outline" | "studio/prerequisite" | "studio/slug" | "studio/reference";
+export type StudioIssueCode =
+  | "studio/outline"
+  | "studio/prerequisite"
+  | "studio/slug"
+  | "studio/reference"
+  | "studio/schema";
 
 export interface StudioIssue {
   code: StudioIssueCode;
@@ -78,5 +83,11 @@ export interface StudioIssue {
   message: string;
 }
 
-/** A step's outcome: the data it produced, or the issues that parked it. */
-export type StepResult<T> = { ok: true; data: T } | { ok: false; issues: Array<Issue | StudioIssue> };
+/**
+ * A step's outcome: the data it produced (and how many repair rounds it took), or the issues
+ * that parked it. The content step's section outcomes are the same shape with a narrower issue
+ * type; it keeps its local alias so its existing tests stay untouched.
+ */
+export type StepResult<T> =
+  | { ok: true; data: T; repairRounds?: number }
+  | { ok: false; issues: Array<Issue | StudioIssue> };
