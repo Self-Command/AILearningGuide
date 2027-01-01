@@ -87,9 +87,25 @@ describe("MessageParts", () => {
     expect(screen.getAllByText("not a url")).toHaveLength(1);
   });
 
+  it("refuses to make a model-provided javascript: URL clickable", () => {
+    // `source.url` comes from model output. GuideMarkdown already allow-lists http(s)/mailto for
+    // markdown links; the source card must not become the one place that bypasses it.
+    const onOpen = vi.fn();
+    render(
+      <MessageParts
+        parts={[{ type: "source", url: "javascript:alert(1)", title: "click me" }]}
+        role="assistant"
+        onOpen={onOpen}
+      />,
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("click me")).toBeTruthy();
+    expect(screen.getByText("javascript:alert(1)")).toBeTruthy();
+  });
+
   it("shows a file chip with its name and size", () => {
     render(<MessageParts parts={[{ type: "file", name: "notes.pdf", mime: "application/pdf", size: 2048 }]} role="user" />);
     expect(screen.getByText("notes.pdf")).toBeTruthy();
-    expect(screen.getByText(formatBytes(2048))).toBeTruthy();
+    expect(screen.getByText(/2\.0 KiB/)).toBeTruthy();
   });
 });

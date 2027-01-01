@@ -21,6 +21,11 @@ function FileChip({ part }: { part: Extract<ChatPart, { type: "file" }> }) {
   );
 }
 
+/** Prefer a stable id when the part has one (tool calls), so a re-render does not remount an expanded card. */
+function partKey(part: ChatPart, index: number) {
+  return part.type === "tool-call" || part.type === "tool-result" ? `${part.type}:${part.toolCallId}:${index}` : `${part.type}:${index}`;
+}
+
 /**
  * The body of one message, part by part. Kept free of assistant-ui imports so it can be rendered
  * in plain jsdom; the thread view composes it inside assistant-ui's message primitives.
@@ -32,13 +37,13 @@ export function MessageParts({ parts, role, onOpen }: MessagePartsProps) {
         switch (part.type) {
           case "text":
             return (
-              <div className="chat-part chat-part--text" key={index}>
+              <div className="chat-part chat-part--text" key={partKey(part, index)}>
                 <GuideMarkdown text={part.text} />
               </div>
             );
           case "reasoning":
             return (
-              <details className="chat-part chat-reasoning" key={index}>
+              <details className="chat-part chat-reasoning" key={partKey(part, index)}>
                 <summary>Reasoning</summary>
                 <pre style={{ whiteSpace: "pre-wrap" }}>{part.text}</pre>
               </details>
@@ -46,19 +51,19 @@ export function MessageParts({ parts, role, onOpen }: MessagePartsProps) {
           case "tool-call":
           case "tool-result":
             return (
-              <div className="chat-part chat-part--tool" key={index}>
+              <div className="chat-part chat-part--tool" key={partKey(part, index)}>
                 <ToolCallCard part={part} />
               </div>
             );
           case "source":
             return (
-              <div className="chat-part chat-part--source" key={index}>
+              <div className="chat-part chat-part--source" key={partKey(part, index)}>
                 <SourceCard url={part.url} title={part.title} onOpen={onOpen} />
               </div>
             );
           case "file":
             return (
-              <div className="chat-part chat-part--file" key={index}>
+              <div className="chat-part chat-part--file" key={partKey(part, index)}>
                 <FileChip part={part} />
               </div>
             );

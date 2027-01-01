@@ -108,6 +108,13 @@
   border-color: var(--module-accent, var(--line-strong));
 }
 
+/* An unsafe-scheme citation is displayed as plain text: no hover affordance, no pointer. */
+.chat-source--unsafe,
+.chat-source--unsafe:hover {
+  cursor: default;
+  border-color: var(--line);
+}
+
 .chat-source > small {
   color: var(--muted);
   font-family: "JetBrains Mono Variable", monospace;

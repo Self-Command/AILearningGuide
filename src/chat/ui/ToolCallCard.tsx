@@ -34,6 +34,8 @@ export function ToolCallCard({ part }: { part: ToolPart }) {
           <pre>{pretty(part.args)}</pre>
         </details>
       ) : (
+        // Asymmetric on purpose: a call's arguments are inspected on demand, but a result is the
+        // outcome the reader is waiting for, so it is open by default.
         <details className="chat-tool__result" open>
           <summary>Result</summary>
           <pre>{pretty(part.result)}</pre>
