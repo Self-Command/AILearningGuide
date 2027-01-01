@@ -6,6 +6,8 @@ import { useCourseStudioStore } from "@app/store/course-studio-store";
 import { OutlineEditor } from "./OutlineEditor";
 import { ReferenceReview } from "./ReferenceReview";
 import { SectionPreview } from "./SectionPreview";
+import { CheckpointPreview } from "./CheckpointPreview";
+import { LabPreview } from "./LabPreview";
 import "./studio.css";
 
 const STEP_LABEL: Record<StudioStep, string> = {
@@ -16,7 +18,15 @@ const STEP_LABEL: Record<StudioStep, string> = {
   checkpoint: "Checkpoint",
 };
 
-type Surface = "outline" | "references" | "lessons";
+type Surface = "outline" | "references" | "lessons" | "lab" | "checkpoint";
+
+const SURFACES: ReadonlyArray<{ id: Surface; label: string }> = [
+  { id: "outline", label: "Outline" },
+  { id: "references", label: "References" },
+  { id: "lessons", label: "Lessons" },
+  { id: "lab", label: "Lab" },
+  { id: "checkpoint", label: "Checkpoint" },
+];
 
 /**
  * The course studio's surface inside the chat panel: a five-step tracker, the current step's
@@ -79,9 +89,9 @@ export function StudioPanel() {
         </ul>
       )}
       <nav className="studio-panel__surfaces" aria-label="Studio sections">
-        {(["outline", "references", "lessons"] as const).map((tab) => (
-          <button type="button" key={tab} aria-current={surface === tab ? "page" : undefined} onClick={() => setSurface(tab)}>
-            {tab === "outline" ? "Outline" : tab === "references" ? "References" : "Lessons"}
+        {SURFACES.map((tab) => (
+          <button type="button" key={tab.id} aria-current={surface === tab.id ? "page" : undefined} onClick={() => setSurface(tab.id)}>
+            {tab.label}
           </button>
         ))}
       </nav>
@@ -95,6 +105,16 @@ export function StudioPanel() {
             statuses={state.statuses}
             onRegenerate={(target) => void regenerate(target as RegenerateTarget)}
           />
+        )}
+        {surface === "lab" && (
+          <LabPreview
+            source={state.lab?.source ?? ""}
+            cardInfo={state.lab?.cardInfo ?? {}}
+            onRegenerate={() => void regenerate("lab")}
+          />
+        )}
+        {surface === "checkpoint" && (
+          <CheckpointPreview checkpoint={state.checkpoint ?? []} objectives={state.outline?.objectives ?? []} />
         )}
       </div>
       <footer className="studio-panel__footer">

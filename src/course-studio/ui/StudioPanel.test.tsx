@@ -24,8 +24,17 @@ const realm = vi.hoisted(() => {
 
 let StudioPanel: typeof import("./StudioPanel").StudioPanel;
 beforeAll(async () => {
+  // The lab surface mounts `LabPreview`, which runs the real bundler; jsdom's `fetch` is a stub,
+  // so the engine is handed the WASM bytes directly (the same hand-off `LabPreview.test.tsx` does).
+  const { readFile } = await import("node:fs/promises");
+  const { createRequire } = await import("node:module");
+  const packageRoot = createRequire(import.meta.url)
+    .resolve("esbuild-wasm/package.json")
+    .replace(/[/\\]package\.json$/, "");
+  const bundler = await import("@app/sandbox/bundler");
+  bundler.setBundlerWasmModule(await WebAssembly.compile(await readFile(`${packageRoot}/esbuild.wasm`)));
   ({ StudioPanel } = await import("./StudioPanel"));
-});
+}, 20_000);
 afterAll(() => {
   if (realm) Object.defineProperty(globalThis, "Uint8Array", realm);
 });
@@ -143,5 +152,23 @@ describe("StudioPanel", () => {
     useCourseStudioStore.setState({ state });
     render(<StudioPanel />);
     expect((screen.getByRole("button", { name: /Confirm and validate/i }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("renders the lab preview on the lab surface once a lab exists", async () => {
+    const state = parkedState("lab");
+    state.statuses.lab = "done";
+    state.issues = [];
+    state.lab = {
+      source: `const LabSurface = ({ label, children }) => <section data-lab-surface={label}>{children}</section>;
+export default function Explore() {
+  return <LabSurface label="Heatmap"><p>cells</p></LabSurface>;
+}`,
+      cardInfo: {},
+    };
+    useCourseStudioStore.setState({ state });
+    render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Lab" }));
+    await waitFor(() => expect(screen.getByText(/lab ready|did not compile/i)).toBeTruthy(), { timeout: 20_000 });
+    expect(document.querySelector('[data-lab-coverage="Heatmap"]')?.textContent).toMatch(/✗/);
   });
 });
