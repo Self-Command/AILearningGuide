@@ -181,6 +181,46 @@ describe("pipeline", () => {
     expect(() => confirmB(state, 0)).toThrow(/validate|issue/i);
   });
 
+  it("runStep(content) never mutates the caller's sections object", async () => {
+    const { runners } = fakeSteps();
+    let state = await runStep("outline", createStudioState("x", "X"), { ...NO_DEPS(), runners });
+    state = confirmA(state);
+    const before = state;
+    const written: string[] = [];
+    // A runner that writes through the REAL mutation path (runContent writes into the state it is given).
+    const mutating: Record<StudioStep, StepRunner> = {
+      ...runners,
+      content: async (current) => {
+        current.sections.simple["What it is"] = "written";
+        written.push("written");
+        return { ok: true, data: undefined };
+      },
+    };
+    const after = await runStep("content", before, { ...NO_DEPS(), runners: mutating });
+    expect(written).toEqual(["written"]);
+    expect(after.sections).not.toBe(before.sections);
+    expect(before.sections.simple["What it is"]).toBeUndefined();
+    expect(after.sections.simple["What it is"]).toBe("written");
+  });
+
+  it("regenerate never mutates the caller's sections object", async () => {
+    const { runners } = fakeSteps();
+    let state = await runStep("outline", createStudioState("x", "X"), { ...NO_DEPS(), runners });
+    state = confirmA(state);
+    const before = state;
+    const after = await regenerate(before, { mode: "plain", sectionHeading: "What to notice" }, {
+      ...NO_DEPS(),
+      runners,
+      runSection: async (current) => {
+        current.sections.plain["What to notice"] = "regenerated";
+        return { ok: true, data: "regenerated", repairRounds: 0 };
+      },
+    });
+    expect(after.sections).not.toBe(before.sections);
+    expect(before.sections.plain["What to notice"]).toBeUndefined();
+    expect(after.sections.plain["What to notice"]).toBe("regenerated");
+  });
+
   it("confirmB succeeds on a course with no issues", async () => {
     const { runners } = fakeSteps();
     let state = createStudioState("x", "X");

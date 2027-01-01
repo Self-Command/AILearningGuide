@@ -48,6 +48,9 @@ async function defaultDeps(signal?: AbortSignal, brief?: Brief): Promise<StudioD
     { id: slot.providerId, baseUrl: providerConfig?.baseUrl ?? "", model: slot.modelId, enabled: true, extraHeaders: providerConfig?.extraHeaders },
     secret,
   );
+  // A never-probed model gets the `schema` rung (the middle of the ladder) unless a probe says
+  // otherwise; probing here would add a network round-trip to every course start, so the
+  // settings page's "Discover models" remains the place the rung is measured.
   const rung = providerConfig?.capabilities?.structuredOutput ?? DEFAULT_RUNG;
   return {
     model,

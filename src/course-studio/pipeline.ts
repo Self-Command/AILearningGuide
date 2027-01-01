@@ -15,6 +15,20 @@ import type { StepResult, StudioIssue, StudioState, StudioStep } from "./types";
 
 export const STUDIO_STEPS: ReadonlyArray<StudioStep> = ["outline", "research", "content", "lab", "checkpoint"];
 
+/**
+ * `runContent` writes into the `sections` object it is handed (`content.ts` assigns
+ * `state.sections[mode][heading]`). The pipeline hands it a copy so the store's state never
+ * changes outside `set()`: Zustand's reference equality would miss the mutation, and any
+ * "state changes only through set()" logic (diffing, undo, persistence) would be broken.
+ */
+function copySections(state: StudioState): StudioState["sections"] {
+  return {
+    simple: { ...state.sections.simple },
+    plain: { ...state.sections.plain },
+    standard: { ...state.sections.standard },
+  };
+}
+
 /** Everything a step needs, resolved by the store at call time. The pipeline itself never touches a provider. */
 export interface StudioDeps {
   model: LanguageModelV4;
@@ -40,32 +54,30 @@ const DEFAULT_RUNNERS: Record<StudioStep, StepRunner> = {
     deps.brief
       ? runResearch(state, { ...deps, brief: deps.brief }) as Promise<StepResult<unknown>>
       : Promise.resolve({ ok: false, issues: [{ code: "studio/outline", path: "brief", message: "No brief was given for the course." }] }),
-  content: async (state, deps) => {
+  content: async (current, deps) => {
     // Section outcomes are keyed "<mode>/<heading>" (ContentState.statuses), which does not fit
     // StudioState's step-keyed `statuses`; the map is local to the run and a parked section is
     // reported through the step's issues.
     const sectionStatuses: Record<string, string> = {};
-    await runAllContent({ ...state, statuses: sectionStatuses }, {
+    await runAllContent({ ...current, statuses: sectionStatuses }, {
       model: deps.model,
       rung: deps.rung,
       signal: deps.signal,
-      jsonSchemaFor: () => JSON.stringify(jsonSchemaForSection()),
+      jsonSchemaFor: () => SECTION_JSON_SCHEMA,
     });
     const parked = Object.entries(sectionStatuses).filter(([, status]) => status === "needs-human");
     if (parked.length > 0) {
-      return { ok: false, issues: state.issues.length ? state.issues : [{ code: "lesson/readability" as const, path: "content", message: `${parked.length} section(s) need a person: ${parked.map(([key]) => key).join(", ")}` }] };
+      return { ok: false, issues: current.issues.length ? current.issues : [{ code: "lesson/readability" as const, path: "content", message: `${parked.length} section(s) need a person: ${parked.map(([key]) => key).join(", ")}` }] };
     }
-    return { ok: true, data: undefined };
+    return { ok: true, data: { sections: current.sections } };
   },
   lab: (state, deps) => runLab(state, { model: deps.model, rung: deps.rung, signal: deps.signal ?? new AbortController().signal }) as Promise<StepResult<unknown>>,
   checkpoint: (state, deps) =>
     runCheckpoint(state, { model: deps.model, rung: deps.rung, signal: deps.signal ?? new AbortController().signal }) as Promise<StepResult<unknown>>,
 };
 
-/** `SectionSchema` as JSON Schema for the content step's `none` rung. */
-function jsonSchemaForSection(): Record<string, unknown> {
-  return jsonSchemaFor("content");
-}
+/** `SectionSchema` as JSON Schema text for the content step's `none` rung. Serialised once: the schema is a constant. */
+const SECTION_JSON_SCHEMA = JSON.stringify(jsonSchemaFor("content"));
 
 export function createStudioState(slug: string, title: string, now = () => new Date().toISOString()): StudioState {
   const at = now();
@@ -93,7 +105,7 @@ export function createStudioState(slug: string, title: string, now = () => new D
 
 /** Throws when `step` may not run yet: research needs confirmation A. */
 export function advance(step: StudioStep, state: StudioState): void {
-  if (step !== "outline" && !state.outline && step !== "content") {
+  if (step !== "outline" && !state.outline) {
     throw new Error(`Cannot run "${step}" before the outline exists.`);
   }
   if (step === "research" && !state.confirmedA) {
@@ -109,7 +121,14 @@ export function advance(step: StudioStep, state: StudioState): void {
 export async function runStep(step: StudioStep, state: StudioState, deps: StudioDeps): Promise<StudioState> {
   advance(step, state);
   const runner = deps.runners?.[step] ?? DEFAULT_RUNNERS[step];
-  const running: StudioState = { ...state, statuses: { ...state.statuses, [step]: "running" }, issues: [] };
+  // The content step writes into `sections`; hand EVERY runner (default or injected) a copy so
+  // the caller's nested object is never mutated. `applyData` carries the copy back on success.
+  const running: StudioState = {
+    ...state,
+    statuses: { ...state.statuses, [step]: "running" },
+    issues: [],
+    sections: step === "content" ? copySections(state) : state.sections,
+  };
   let result: StepResult<unknown>;
   try {
     result = await runner(running, deps);
@@ -142,7 +161,8 @@ function applyData(step: StudioStep, state: StudioState, result: { ok: true; dat
     case "research":
       return { ...done, references: (data?.references ?? []) as StudioState["references"], step: "content" };
     case "content":
-      return { ...done, step: "lab" };
+      // `state` is `running`, whose `sections` is already the copy the runner wrote into.
+      return { ...done, sections: state.sections, step: "lab" };
     case "lab":
       return data ? { ...done, lab: { source: data.source as string, cardInfo: data.cardInfo as never }, step: "checkpoint" } : { ...done, step: "checkpoint" };
     case "checkpoint":
@@ -159,7 +179,7 @@ export function confirmA(state: StudioState): StudioState {
 export function confirmB(state: StudioState, userCourseCount: number): StudioState {
   const issues = validateCourse(toPackage(state, userCourseCount));
   if (issues.length > 0) {
-    throw new Error(`The course still has ${issues.length} validator issue(s); fix them before confirming.`);
+    throw Object.assign(new Error(`The course still has ${issues.length} validator issue(s); fix them before confirming.`), { issues });
   }
   return { ...state, confirmedB: true, issues: [] };
 }
@@ -173,13 +193,14 @@ export async function regenerate(
   if (typeof target === "string") return runStep(target, state, deps);
   if (!state.outline) throw new Error("Cannot regenerate a section without an outline.");
   const run = deps.runSection ?? runContent;
+  const working: StudioState = { ...state, sections: copySections(state) };
   const result = await run(
-    state,
-    { model: deps.model, rung: deps.rung, signal: deps.signal, jsonSchemaFor: () => JSON.stringify(jsonSchemaForSection()) },
+    working,
+    { model: deps.model, rung: deps.rung, signal: deps.signal, jsonSchemaFor: () => SECTION_JSON_SCHEMA },
     target,
   );
   if (!result.ok) return { ...state, issues: result.issues };
-  return { ...state, issues: [] };
+  return { ...state, sections: working.sections, issues: [] };
 }
 
 export function isStructuredOutputError(error: unknown): error is StructuredOutputError {
