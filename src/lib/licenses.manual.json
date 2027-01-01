@@ -164,6 +164,11 @@
       "group": "libraries",
       "usedFor": "Tables, task lists, and strikethrough in the topic guide's replies."
     },
+    "remark-frontmatter": {
+      "displayName": "remark-frontmatter",
+      "group": "libraries",
+      "usedFor": "Strips the objectives and terms header from a generated lesson before the studio previews it."
+    },
     "three": {
       "displayName": "three.js",
       "group": "libraries",
