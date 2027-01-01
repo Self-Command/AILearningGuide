@@ -11,6 +11,7 @@ import { installCourse, uninstallCourse, type InstallResult } from "@app/user-co
 import { allUserSearchDocuments } from "@app/user-courses/search";
 import { userCourses } from "@app/user-courses/registry-merge";
 import type { StoredCourse, UserCourseRepository } from "@app/user-courses/types";
+import { ExportSourceButton } from "./ExportSourceButton";
 
 type Issues = Array<Issue | StudioIssue>;
 
@@ -178,6 +179,7 @@ export function MyCoursesPanel({ deps = defaultPanelDeps() }: { deps?: MyCourses
               <button type="button" className="my-courses__delete" disabled={busy} onClick={() => void remove(course.package.id)}>
                 Delete
               </button>
+              <ExportSourceButton pkg={course.package} />
             </li>
           ))}
         </ul>

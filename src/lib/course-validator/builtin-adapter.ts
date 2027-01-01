@@ -21,19 +21,32 @@ function readText(file: string): string {
  * The lab source the card scanner should read for a built-in module.
  *
  * `scripts/lib/lab-surfaces.mjs` (`collectModuleLabels`) does not scan a module's own
- * `Explore.tsx` when the module only delegates to `PlannedLab`: it substitutes the placeholder's
- * source, because that is what the module actually renders (one `Planned interactive` card). The
- * same rule applies here so `cardIssues` sees exactly the labels `check-modules.mjs` sees.
+ * `Explore.tsx` when the module delegates its lab elsewhere: it substitutes the source that is
+ * actually rendered. Two delegations exist, resolved in this order:
+ *
+ * 1. `lab.source.ts?raw` — a course exported by Stage 6 wraps its lab this way. `Explore.tsx` only
+ *    imports the AI-authored TSX as a string and renders it through the sandbox, so the
+ *    `LabSurface` labels live in `lab.source.ts`, beside `Explore.tsx`.
+ * 2. `PlannedLab` — a freshly scaffolded module renders the placeholder's one `Planned interactive`
+ *    card, whose source lives under `src/module-sdk`.
+ *
+ * The same rules apply here so `cardIssues` sees exactly the labels `check-modules.mjs` sees.
  *
  * `modulesRoot` is the `src/modules` folder; the placeholder lives beside it under
- * `src/module-sdk`, hence the `..` before `module-sdk`.
+ * `src/module-sdk`, hence the `..` before `module-sdk`. `slug` is the module's folder name and is
+ * required only for the `lab.source.ts` delegation.
  */
-export function effectiveLabSource(exploreSource: string, modulesRoot: string): string {
-  // Same condition as `collectModuleLabels`: no literal label of its own, and it delegates.
-  if (labSurfaceLabels(exploreSource).labels.length !== 0 || !/\bPlannedLab\b/.test(exploreSource)) {
-    return exploreSource;
+export function effectiveLabSource(exploreSource: string, modulesRoot: string, slug?: string): string {
+  // Same precedence as `collectModuleLabels`: a module with labels of its own is scanned as is.
+  if (labSurfaceLabels(exploreSource).labels.length !== 0) return exploreSource;
+  if (/\blab\.source\.ts\?raw\b/.test(exploreSource)) {
+    if (!slug) return exploreSource;
+    return readText(path.join(modulesRoot, slug, "lab.source.ts"));
   }
-  return readText(path.join(modulesRoot, "..", ...PLANNED_LAB_PATH));
+  if (/\bPlannedLab\b/.test(exploreSource)) {
+    return readText(path.join(modulesRoot, "..", ...PLANNED_LAB_PATH));
+  }
+  return exploreSource;
 }
 
 /**
@@ -70,7 +83,7 @@ export function toPackage(module: RegisteredModule, modulesRoot: string): Course
     content,
     // `ModuleCardInfo` and `CourseCardInfo` are structurally identical; the registry already parsed it.
     cardInfo: module.cardInfo as unknown as Record<string, CourseCardInfo>,
-    labSource: effectiveLabSource(readText(path.join(folder, "Explore.tsx")), modulesRoot),
+    labSource: effectiveLabSource(readText(path.join(folder, "Explore.tsx")), modulesRoot, module.slug),
     source: "builtin",
   };
 }

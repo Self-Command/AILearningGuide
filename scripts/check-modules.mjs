@@ -2,7 +2,19 @@ import { access, readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { collectModuleLabels } from "./lib/lab-surfaces.mjs";
-import { parseModuleCheckpoints } from "./lib/search-documents.mjs";
+import {
+  cardInfoDeclarations,
+  checkpointBlock,
+  countStrings,
+  glossarySource,
+  moduleId,
+  moduleOrder,
+  moduleSlug,
+  moduleStateVersion,
+  objectivesSource,
+  stepsSource,
+  stepInstructionsSource,
+} from "./lib/module-source.mjs";
 
 // Runtime twin: src/lib/course-validator/ (used by Course Studio for user courses).
 // equivalence.test.ts proves the two rule sets agree on all built-in modules; keep both in step.
@@ -53,25 +65,23 @@ for (const folder of folders) {
     continue;
   }
 
-  const id = source.match(/\bid:\s*"([^"]+)"/)?.[1];
-  const slug = source.match(/\bslug:\s*"([^"]+)"/)?.[1];
-  const order = Number(source.match(/\border:\s*(\d+)/)?.[1]);
-  const stateVersion = Number(source.match(/\bstateVersion:\s*(\d+)/)?.[1]);
-  const stepsSource = source.match(/\bsteps:\s*\[([\s\S]*?)\],\s*stepInstructions:/)?.[1];
-  const instructionsSource = source.match(/\bstepInstructions:\s*\[([\s\S]*?)\],\s*stateVersion:/)?.[1];
-  const countStrings = (value) =>
-    value?.match(/"(?:\\.|[^"\\])*"/g)?.length ?? 0;
+  const id = moduleId(source);
+  const slug = moduleSlug(source);
+  const order = moduleOrder(source);
+  const stateVersion = moduleStateVersion(source);
+  const stepsBlock = stepsSource(source);
+  const instructionsBlock = stepInstructionsSource(source);
 
   if (!id) failures.push(`${folder}: module.ts has no literal id`);
   if (slug !== folder) failures.push(`${folder}: slug must match its folder name`);
   if (!Number.isInteger(order) || order < 1) failures.push(`${folder}: order must be a positive integer`);
   if (!Number.isInteger(stateVersion) || stateVersion < 1) failures.push(`${folder}: stateVersion must be a positive integer`);
-  if (!stepsSource || !instructionsSource) {
+  if (stepsBlock === undefined || instructionsBlock === undefined) {
     failures.push(`${folder}: steps and stepInstructions must be literal arrays`);
-  } else if (countStrings(stepsSource) !== countStrings(instructionsSource)) {
+  } else if (countStrings(stepsBlock) !== countStrings(instructionsBlock)) {
     failures.push(`${folder}: stepInstructions must contain one entry per step`);
   } else {
-    for (let step = 0; step < countStrings(stepsSource); step += 1) {
+    for (let step = 0; step < countStrings(stepsBlock); step += 1) {
       const focusHook = `[data-module="${folder}"][data-current-step="${step}"]`;
       if (!styles.includes(focusHook)) {
         failures.push(`${folder}: step ${step + 1} has no visual focus target`);
@@ -90,10 +100,8 @@ for (const folder of folders) {
   // Checkpoint: a list of at least three questions with every objective covered. The question
   // text quality rules live in registry.test.ts, which can read the values rather than the source.
   {
-    const { isList, questions } = parseModuleCheckpoints(source);
-    const objectiveCount = countStrings(
-      source.match(/\bobjectives:\s*\[([\s\S]*?)\],\s*glossary:/)?.[1],
-    );
+    const { isList, questions } = checkpointBlock(source);
+    const objectiveCount = countStrings(objectivesSource(source));
     if (questions.length === 0) {
       failures.push(`${folder}: checkpoint must be a literal question object or an array of them`);
     }
@@ -119,12 +127,12 @@ for (const folder of folders) {
     }
   }
 
-  const glossarySource = source.match(/\bglossary:\s*\[([\s\S]*?)\],\s*checkpoint:/)?.[1];
+  const glossaryBlock = glossarySource(source);
   const glossaryTerms = [
-    ...(glossarySource ?? "").matchAll(/(?:"term"|term):\s*"((?:\\.|[^"\\])*)"/g),
+    ...(glossaryBlock ?? "").matchAll(/(?:"term"|term):\s*"((?:\\.|[^"\\])*)"/g),
   ].map((match) => match[1]);
 
-  if (!glossarySource) {
+  if (glossaryBlock === undefined) {
     failures.push(`${folder}: glossary must be a literal array before checkpoint`);
   } else if (glossaryTerms.length < 6) {
     failures.push(`${folder}: glossary needs at least 6 terms, found ${glossaryTerms.length}`);
@@ -211,8 +219,8 @@ for (const folder of folders) {
     }
 
     if (cardInfo) {
-      const declarations = [...cardInfo.matchAll(/^ {2}"((?:[^"\\]|\\.)*)":\s*\{$/gm)];
-      const declared = declarations.map((match) => match[1]);
+      const declarations = cardInfoDeclarations(cardInfo);
+      const declared = declarations.map((declaration) => declaration.label);
 
       for (const label of surfaces.labels) {
         if (!declared.includes(label)) {
@@ -234,7 +242,7 @@ for (const folder of folders) {
         );
         for (const field of ["title", "summary", "whatYouSee", "howItWorks", "limits"]) {
           if (!new RegExp(`^ {4}${field}:`, "m").test(body)) {
-            failures.push(`${folder}/card-info.ts: "${declaration[1]}" is missing ${field}`);
+            failures.push(`${folder}/card-info.ts: "${declaration.label}" is missing ${field}`);
           }
         }
         for (const field of ["whatYouSee", "howItWorks", "limits"]) {
@@ -242,7 +250,7 @@ for (const folder of folders) {
           const count = items?.match(/^ {6}"/gm)?.length ?? 0;
           if (count < 2) {
             failures.push(
-              `${folder}/card-info.ts: "${declaration[1]}" needs at least 2 ${field} bullets, found ${count}`,
+              `${folder}/card-info.ts: "${declaration.label}" needs at least 2 ${field} bullets, found ${count}`,
             );
           }
         }
@@ -250,7 +258,7 @@ for (const folder of folders) {
         for (const prefix of ["In this lab: ", "In general: "]) {
           if (!limits.includes(`"${prefix}`)) {
             failures.push(
-              `${folder}/card-info.ts: "${declaration[1]}" limits must include a "${prefix}" bullet`,
+              `${folder}/card-info.ts: "${declaration.label}" limits must include a "${prefix}" bullet`,
             );
           }
         }
