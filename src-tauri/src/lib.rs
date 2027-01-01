@@ -10,6 +10,7 @@ use std::{fs, path::Path, sync::Mutex};
 use tauri::{path::BaseDirectory, AppHandle, Manager, State};
 
 const INITIAL_MIGRATION: &str = include_str!("../migrations/001_initial.sql");
+const CHAT_PARTS_MIGRATION: &str = include_str!("../migrations/002_chat_parts.sql");
 const KEYRING_SERVICE: &str = "com.theaiguide.desktop";
 
 struct AppState {
@@ -59,6 +60,14 @@ struct ChatSessionRecord {
     title: String,
     created_at: Option<String>,
     updated_at: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    provider: Option<String>,
+    #[serde(default)]
+    parent_session_id: Option<String>,
+    #[serde(default)]
+    branch_point_message_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -69,6 +78,13 @@ struct ChatMessageRecord {
     role: String,
     content: String,
     created_at: Option<String>,
+    /// Structured message parts as JSON (text / reasoning / tool-call / source); null for legacy rows.
+    #[serde(default)]
+    parts_json: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    provider: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -95,7 +111,49 @@ struct ProviderConfigRecord {
 }
 
 fn initialize_database(connection: &Connection) -> rusqlite::Result<()> {
-    connection.execute_batch(INITIAL_MIGRATION)
+    connection.execute_batch(INITIAL_MIGRATION)?;
+    apply_chat_parts_migration(connection)
+}
+
+/// `ALTER TABLE … ADD COLUMN` has no `IF NOT EXISTS` in SQLite, so each statement runs only
+/// when `pragma_table_info` reports the column absent. The file is parsed by splitting on
+/// `;` and matching `ALTER TABLE <t> ADD COLUMN <c>`; anything that does not match is applied
+/// as-is (there is nothing else in the file today, and failing loudly beats skipping silently).
+fn apply_chat_parts_migration(connection: &Connection) -> rusqlite::Result<()> {
+    for statement in CHAT_PARTS_MIGRATION
+        .split(';')
+        .map(str::trim)
+        .filter(|statement| !statement.is_empty() && !statement.starts_with("--"))
+    {
+        let Some((table, column)) = alter_target(statement) else {
+            connection.execute_batch(statement)?;
+            continue;
+        };
+        if !column_exists(connection, table, column)? {
+            connection.execute_batch(statement)?;
+        }
+    }
+    Ok(())
+}
+
+/// Splits `ALTER TABLE chat_messages ADD COLUMN parts_json TEXT` into `("chat_messages", "parts_json")`.
+fn alter_target(statement: &str) -> Option<(&str, &str)> {
+    let mut words = statement.split_whitespace();
+    if words.next()? != "ALTER" || words.next()? != "TABLE" {
+        return None;
+    }
+    let table = words.next()?;
+    if words.next()? != "ADD" || words.next()? != "COLUMN" {
+        return None;
+    }
+    Some((table, words.next()?))
+}
+
+fn column_exists(connection: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"
+    ))?;
+    statement.query_row(params![column], |row| row.get(0))
 }
 
 fn open_database(path: &Path) -> rusqlite::Result<Connection> {
@@ -314,18 +372,34 @@ fn upsert_chat_session(
         .db
         .lock()
         .map_err(|_| "Database lock poisoned".to_string())?;
+    upsert_chat_session_in(&db, &session)
+}
+
+fn upsert_chat_session_in(
+    db: &Connection,
+    session: &ChatSessionRecord,
+) -> Result<(), String> {
     db.execute(
-        "INSERT INTO chat_sessions (id, module_id, backend, title)
-         VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO chat_sessions (id, module_id, backend, title, model, provider,
+                                   parent_session_id, branch_point_message_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET
            backend = excluded.backend,
            title = excluded.title,
+           model = excluded.model,
+           provider = excluded.provider,
+           parent_session_id = excluded.parent_session_id,
+           branch_point_message_id = excluded.branch_point_message_id,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
         params![
             session.id,
             session.module_id,
             session.backend,
-            session.title
+            session.title,
+            session.model,
+            session.provider,
+            session.parent_session_id,
+            session.branch_point_message_id
         ],
     )
     .map(|_| ())
@@ -344,16 +418,36 @@ fn append_chat_message(
         .db
         .lock()
         .map_err(|_| "Database lock poisoned".to_string())?;
+    append_chat_message_in(&mut db, &message)
+}
+
+/// Inserts the message, or when a row with the same id exists (a streaming reply being
+/// persisted in place, or an edited message), updates it. Bumps the session's `updated_at`
+/// in the same transaction either way.
+fn append_chat_message_in(
+    db: &mut Connection,
+    message: &ChatMessageRecord,
+) -> Result<(), String> {
     let transaction = db.transaction().map_err(|error| error.to_string())?;
     transaction
         .execute(
-            "INSERT INTO chat_messages (id, session_id, role, content)
-             VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO chat_messages (id, session_id, role, content, parts_json, model, provider)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(id) DO UPDATE SET
+               session_id = excluded.session_id,
+               role = excluded.role,
+               content = excluded.content,
+               parts_json = excluded.parts_json,
+               model = excluded.model,
+               provider = excluded.provider",
             params![
                 message.id,
                 message.session_id,
                 message.role,
-                message.content
+                message.content,
+                message.parts_json,
+                message.model,
+                message.provider
             ],
         )
         .map_err(|error| error.to_string())?;
@@ -377,9 +471,16 @@ fn list_chat_messages(
         .db
         .lock()
         .map_err(|_| "Database lock poisoned".to_string())?;
+    list_chat_messages_in(&db, &session_id)
+}
+
+fn list_chat_messages_in(
+    db: &Connection,
+    session_id: &str,
+) -> Result<Vec<ChatMessageRecord>, String> {
     let mut statement = db
         .prepare(
-            "SELECT id, session_id, role, content, created_at
+            "SELECT id, session_id, role, content, created_at, parts_json, model, provider
              FROM chat_messages WHERE session_id = ?1 ORDER BY created_at",
         )
         .map_err(|error| error.to_string())?;
@@ -391,11 +492,68 @@ fn list_chat_messages(
                 role: row.get(2)?,
                 content: row.get(3)?,
                 created_at: row.get(4)?,
+                parts_json: row.get(5)?,
+                model: row.get(6)?,
+                provider: row.get(7)?,
             })
         })
         .map_err(|error| error.to_string())?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn list_chat_sessions(
+    state: State<'_, AppState>,
+    module_id: Option<String>,
+) -> Result<Vec<ChatSessionRecord>, String> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| "Database lock poisoned".to_string())?;
+    list_chat_sessions_in(&db, module_id.as_deref())
+}
+
+/// Sessions newest-first; with `module_id`, only that lab's sessions (the chat panel's scoped mode).
+fn list_chat_sessions_in(
+    db: &Connection,
+    module_id: Option<&str>,
+) -> Result<Vec<ChatSessionRecord>, String> {
+    let sql = if module_id.is_some() {
+        "SELECT id, module_id, backend, title, created_at, updated_at, model, provider,
+                parent_session_id, branch_point_message_id
+         FROM chat_sessions WHERE module_id = ?1 ORDER BY updated_at DESC, created_at DESC"
+    } else {
+        "SELECT id, module_id, backend, title, created_at, updated_at, model, provider,
+                parent_session_id, branch_point_message_id
+         FROM chat_sessions ORDER BY updated_at DESC, created_at DESC"
+    };
+    let mut statement = db.prepare(sql).map_err(|error| error.to_string())?;
+    let map_row = |row: &rusqlite::Row<'_>| {
+        Ok(ChatSessionRecord {
+            id: row.get(0)?,
+            module_id: row.get(1)?,
+            backend: row.get(2)?,
+            title: row.get(3)?,
+            created_at: row.get(4)?,
+            updated_at: row.get(5)?,
+            model: row.get(6)?,
+            provider: row.get(7)?,
+            parent_session_id: row.get(8)?,
+            branch_point_message_id: row.get(9)?,
+        })
+    };
+    let rows = match module_id {
+        Some(id) => statement
+            .query_map(params![id], map_row)
+            .map_err(|error| error.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>(),
+        None => statement
+            .query_map([], map_row)
+            .map_err(|error| error.to_string())?
+            .collect::<rusqlite::Result<Vec<_>>>(),
+    };
+    rows.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -703,6 +861,7 @@ pub fn run() {
             upsert_chat_session,
             append_chat_message,
             list_chat_messages,
+            list_chat_sessions,
             delete_chat_session,
             list_local_models,
             upsert_local_model,
@@ -783,6 +942,124 @@ mod tests {
             })
             .unwrap();
         assert_eq!(id, "third-party-module");
+    }
+
+    #[test]
+    fn chat_parts_migration_is_idempotent_and_adds_every_column() {
+        let connection = Connection::open_in_memory().unwrap();
+        initialize_database(&connection).unwrap();
+        initialize_database(&connection).unwrap();
+
+        for (table, column) in [
+            ("chat_messages", "parts_json"),
+            ("chat_messages", "model"),
+            ("chat_messages", "provider"),
+            ("chat_sessions", "model"),
+            ("chat_sessions", "provider"),
+            ("chat_sessions", "parent_session_id"),
+            ("chat_sessions", "branch_point_message_id"),
+        ] {
+            assert!(
+                column_exists(&connection, table, column).unwrap(),
+                "{table}.{column} should exist after migration"
+            );
+            // Table-valued functions take a literal, not a bound parameter, so format it in
+            // (table/column come from the constant list above, never from user input).
+            let count: i64 = connection
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
+                    params![column],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1, "{table}.{column} must be added exactly once");
+        }
+    }
+
+    #[test]
+    fn append_chat_message_updates_a_row_with_the_same_id() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_database(&connection).unwrap();
+        upsert_chat_session_in(
+            &connection,
+            &ChatSessionRecord {
+                id: "s1".into(),
+                module_id: "attention".into(),
+                backend: "openai".into(),
+                title: "T".into(),
+                created_at: None,
+                updated_at: None,
+                model: None,
+                provider: None,
+                parent_session_id: None,
+                branch_point_message_id: None,
+            },
+        )
+        .unwrap();
+
+        let message = |content: &str, parts: Option<&str>| ChatMessageRecord {
+            id: "m1".into(),
+            session_id: "s1".into(),
+            role: "assistant".into(),
+            content: content.into(),
+            created_at: None,
+            parts_json: parts.map(str::to_string),
+            model: Some("gpt-5.6-terra".into()),
+            provider: Some("openai".into()),
+        };
+        append_chat_message_in(&mut connection, &message("partial", None)).unwrap();
+        append_chat_message_in(&mut connection, &message("complete", Some(r#"[{"type":"text"}]"#))).unwrap();
+
+        let (count, content, parts): (i64, String, Option<String>) = connection
+            .query_row(
+                "SELECT COUNT(*), MAX(content), MAX(parts_json) FROM chat_messages WHERE id = 'm1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(count, 1, "a second append with the same id must update, not insert");
+        assert_eq!(content, "complete");
+        assert_eq!(parts.as_deref(), Some(r#"[{"type":"text"}]"#));
+    }
+
+    #[test]
+    fn list_chat_sessions_is_newest_first_and_filters_by_module() {
+        let connection = Connection::open_in_memory().unwrap();
+        initialize_database(&connection).unwrap();
+        let session = |id: &str, module: &str, updated: &str| ChatSessionRecord {
+            id: id.into(),
+            module_id: module.into(),
+            backend: "local".into(),
+            title: id.into(),
+            created_at: Some(updated.into()),
+            updated_at: Some(updated.into()),
+            model: None,
+            provider: None,
+            parent_session_id: None,
+            branch_point_message_id: None,
+        };
+        for (id, module, updated) in [
+            ("old", "attention", "2027-01-01T00:00:00.000Z"),
+            ("new", "attention", "2027-01-02T00:00:00.000Z"),
+            ("other", "optimizers", "2027-01-03T00:00:00.000Z"),
+        ] {
+            upsert_chat_session_in(&connection, &session(id, module, updated)).unwrap();
+            // The upsert stamps updated_at with 'now'; pin it back so ordering is deterministic.
+            connection
+                .execute("UPDATE chat_sessions SET updated_at = ?1 WHERE id = ?2", params![updated, id])
+                .unwrap();
+        }
+
+        let all = list_chat_sessions_in(&connection, None).unwrap();
+        assert_eq!(
+            all.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["other", "new", "old"]
+        );
+        let scoped = list_chat_sessions_in(&connection, Some("attention")).unwrap();
+        assert_eq!(
+            scoped.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["new", "old"]
+        );
     }
 
     #[test]
