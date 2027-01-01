@@ -1,0 +1,43 @@
+// The chat data model shared by the Web (IndexedDB) and Desktop (SQLite) repositories, the
+// transport, and assistant-ui's external-store runtime. Everything here is JSON-safe so a
+// ChatMessage serialises unchanged into parts_json on the Rust side.
+
+export type ChatRole = "user" | "assistant" | "system";
+
+export type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "reasoning"; text: string }
+  | { type: "tool-call"; toolCallId: string; toolName: string; args: unknown }
+  | { type: "tool-result"; toolCallId: string; result: unknown; isError?: boolean }
+  | { type: "source"; url: string; title?: string }
+  | { type: "file"; name: string; mime: string; size: number };
+
+export type ChatMessageStatus = "streaming" | "complete" | "error";
+
+export interface ChatMessage {
+  id: string;
+  // The thread this message belongs to; the Web store indexes by it, the Desktop row carries it as session_id.
+  threadId: string;
+  role: ChatRole;
+  parts: ChatPart[];
+  createdAt: string;
+  model?: string;
+  provider?: string;
+  parentId?: string | null;
+  status?: ChatMessageStatus;
+}
+
+// `backend` stays a free string for compatibility with the legacy per-lab guide, which wrote values
+// like built-in, local, openai, anthropic, google, compatible, or <provider>-error. New code writes the provider id.
+export interface ChatThread {
+  id: string;
+  title: string;
+  moduleId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  backend: string;
+  // Spec §11: editing a message branches by copying into a new thread that records its parent…
+  parentSessionId?: string | null;
+  // …and the message the fork happened at. BranchPickerPrimitive groups siblings by these two.
+  branchPointMessageId?: string | null;
+}
