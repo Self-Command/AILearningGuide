@@ -24,3 +24,6 @@ models/exports/
 models/data/
 models/.venv/
 models/**/__pycache__/
+
+# Sandbox spike runner (local Playwright install + per-browser results); not part of the app.
+.spike-run/
