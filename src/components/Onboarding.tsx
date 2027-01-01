@@ -29,7 +29,7 @@ const lastStep = steps.length - 1;
 
 const destinationLabel: Record<GuideDestination, string> = {
   local: "Local model",
-  connection: "Cloud providers",
+  connection: "AI connection",
 };
 
 /** One short line per level. The example under the cards shows the rest. */
@@ -296,7 +296,7 @@ function GuideStep({
       <p className="onboarding__lead">
         Each lab has a topic guide: a chat that can answer questions about the lab you are in. It is optional. The labs,
         all three levels, checkpoints, and bookmarks all work without it, and you can set it up at any time in
-        Settings, under Local model or Cloud providers.
+        Settings, under Local model or AI connection.
       </p>
       <div className="onboarding-options">
         <div className="onboarding-option">

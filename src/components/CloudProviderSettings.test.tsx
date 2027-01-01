@@ -1,18 +1,42 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CloudProviderSettings } from "./CloudProviderSettings";
-import { secretStore } from "@app/platform";
+import { providerConfigStore, secretStore } from "@app/platform";
 
 vi.mock("@app/platform", async () => {
   const actual = await vi.importActual<typeof import("@app/platform")>("@app/platform");
-  return { ...actual, secretStore: vi.fn() };
+  return { ...actual, secretStore: vi.fn(), providerConfigStore: vi.fn() };
 });
 
 describe("CloudProviderSettings on the web", () => {
-  beforeEach(() => {
+  afterEach(() => cleanup());
+
+  beforeEach(async () => {
     localStorage.clear();
     vi.mocked(secretStore).mockReset();
+    // The real Web store, so a provider saved by the editor is visible to the model picker.
+    const { webProviderConfigStore } = await vi.importActual<typeof import("@app/platform")>("@app/platform");
+    vi.mocked(providerConfigStore).mockReturnValue(webProviderConfigStore());
+  });
+
+  it("makes a saved provider visible to the model picker on the web", async () => {
+    // Mark the one-off legacy migration as already done, so the provider can only reach the store
+    // through persistPreference itself — not as a side effect of migrating the zustand fields.
+    localStorage.setItem("migrated_provider_config_v1", "1");
+    vi.mocked(secretStore).mockReturnValue({
+      set: vi.fn(async (provider, secret) => localStorage.setItem(`secret:${provider}`, secret)),
+      get: vi.fn(async () => null),
+      delete: vi.fn(),
+      has: vi.fn(async () => true),
+    });
+    render(<CloudProviderSettings />);
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-test-123" } });
+    fireEvent.click(screen.getByRole("button", { name: /store securely/i }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/stored/i));
+    const configs = await providerConfigStore().list();
+    expect(configs.map((config) => config.id)).toContain("openai");
+    expect(configs.find((config) => config.id === "openai")?.enabled).toBe(true);
   });
 
   it("saves an API key through the secret store", async () => {

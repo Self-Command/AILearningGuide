@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { isDesktop, secretStore } from "@app/platform";
+import { isDesktop, providerConfigStore, secretStore } from "@app/platform";
 import {
   catalogModels,
   cloudProviders,
@@ -95,16 +95,17 @@ export function CloudProviderSettings() {
     store.setProvider(enabled ? providerChoice : "none");
     store.setProviderModel(enabled ? modelId : "");
     store.setProviderBaseUrl(providerChoice === "compatible" ? baseUrl.trim() : "");
-    if (!desktop()) return;
-    // stage 3: chat transport — provider config lives in Rust until ChatTransport lands.
-    void invoke("upsert_provider_config", {
-      config: {
-        provider: providerChoice,
-        baseUrl: providerChoice === "compatible" ? baseUrl.trim() || null : null,
-        model: modelId || null,
+    // Both platforms go through the platform-dispatched store: Desktop forwards to Rust's
+    // `upsert_provider_config`, Web writes `localStorage["provider-config:<id>"]`, which is what
+    // the model picker reads. A direct `invoke` here was a no-op in the browser.
+    void providerConfigStore()
+      .upsert({
+        id: providerChoice,
+        baseUrl: providerChoice === "compatible" ? baseUrl.trim() : "",
+        model: modelId,
         enabled,
-      },
-    }).catch(() => undefined);
+      })
+      .catch(() => undefined);
   };
 
   const changeProvider = (next: CloudProviderId) => {

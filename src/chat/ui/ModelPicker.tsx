@@ -59,13 +59,18 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
     void (async () => {
       const [listed, slots] = await Promise.all([store.list(), store.slotModels()]);
       if (disposed) return;
-      setConfigs(listed.filter((config) => config.enabled));
+      const enabled = listed.filter((config) => config.enabled);
+      setConfigs(enabled);
       setCurrent(slots[slot]);
-      for (const config of listed.filter((item) => item.enabled)) {
-        const secret = presetById(config.id)?.needsKey ? await secretStore().get(config.id) : null;
-        if (disposed) return;
-        if (secret || !presetById(config.id)?.needsKey) {
-          void discover(config, secret);
+      // Read every provider's secret in parallel; a provider whose key cannot be read (the desktop
+      // keychain is write-only) is recorded as "no-key" so the picker can ask for it again.
+      const secrets = await Promise.all(
+        enabled.map((config) => (presetById(config.id)?.needsKey ? secretStore().get(config.id) : Promise.resolve(null))),
+      );
+      if (disposed) return;
+      for (const [index, config] of enabled.entries()) {
+        if (secrets[index] || !presetById(config.id)?.needsKey) {
+          void discover(config, secrets[index]);
         } else {
           setFailed((state) => ({ ...state, [config.id]: "no-key" }));
         }
@@ -142,10 +147,12 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
         if (!config) return null;
         const preset = presetById(config.id);
         const needsKeyAgain = desktop && Boolean(preset?.needsKey) && failed[config.id] === "no-key";
+        // With discovered models on offer, the manual path is secondary — fold it away.
+        const Manual = options.length > 0 ? "details" : "div";
         return (
-          <div className="model-picker__fallback">
-            {needsKeyAgain ? (
-              <>
+          <>
+            {needsKeyAgain && (
+              <div className="model-picker__reenter">
                 <p className="model-picker__notice">Re-enter the key to discover models. It is used once and not stored.</p>
                 <input
                   type="password"
@@ -160,22 +167,23 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
                 <button type="button" onClick={() => void discover(config, freshKey)}>
                   Discover
                 </button>
-              </>
-            ) : (
-              <p className="model-picker__notice">Or enter a model ID by hand.</p>
+              </div>
             )}
-            <label className="model-picker__manual">
-              Model ID
-              <input
-                type="text"
-                value={manual[config.id] ?? ""}
-                onChange={(event) => setManual((state) => ({ ...state, [config.id]: event.target.value }))}
-              />
-            </label>
-            <button type="button" onClick={() => manual[config.id] && void choose(config.id, manual[config.id]!)}>
-              Use this model
-            </button>
-          </div>
+            <Manual className="model-picker__fallback">
+              {options.length > 0 ? <summary className="model-picker__notice">Enter a model ID by hand</summary> : <p className="model-picker__notice">Or enter a model ID by hand.</p>}
+              <label className="model-picker__manual">
+                Model ID
+                <input
+                  type="text"
+                  value={manual[config.id] ?? ""}
+                  onChange={(event) => setManual((state) => ({ ...state, [config.id]: event.target.value }))}
+                />
+              </label>
+              <button type="button" onClick={() => manual[config.id] && void choose(config.id, manual[config.id]!)}>
+                Use this model
+              </button>
+            </Manual>
+          </>
         );
       })()}
 

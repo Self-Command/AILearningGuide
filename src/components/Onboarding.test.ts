@@ -221,7 +221,7 @@ describe("step 2: the optional guide", () => {
     expect(text).toContain("It is optional");
     expect(text).toContain("Private, on this computer");
     expect(text).toContain("A cloud provider");
-    expect(text).toContain("Settings, under Local model or Cloud providers");
+    expect(text).toContain("Settings, under Local model or AI connection");
     expect(buttonByText("Skip, set up later")).toBeDefined();
   });
 
@@ -249,17 +249,17 @@ describe("step 2: the optional guide", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("offers Cloud providers the same way, and the choice can be undone", () => {
+  it("offers AI connection the same way, and the choice can be undone", () => {
     mount();
     toStep(1);
     press("Take me to Cloud provider settings");
     press("Take me to Cloud provider settings");
     toStep(1);
-    expect(buttonByText("Open Cloud providers settings")).toBeUndefined();
+    expect(buttonByText("Open AI connection settings")).toBeUndefined();
     press("Back");
     press("Take me to Cloud provider settings");
     toStep(1);
-    press("Open Cloud providers settings");
+    press("Open AI connection settings");
     expect(state().view).toBe("settings");
     expect(state().settingsTab).toBe("connection");
   });
