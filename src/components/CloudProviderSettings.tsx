@@ -67,6 +67,7 @@ export function CloudProviderSettings() {
     let cancelled = false;
     void Promise.all([
       secretStore().has(providerChoice),
+      // stage 3: chat transport — provider config lives in Rust until ChatTransport lands.
       desktop()
         ? invoke<ProviderConfig | null>("get_provider_config", { provider: providerChoice }).catch(() => null)
         : Promise.resolve(null),
@@ -95,6 +96,7 @@ export function CloudProviderSettings() {
     store.setProviderModel(enabled ? modelId : "");
     store.setProviderBaseUrl(providerChoice === "compatible" ? baseUrl.trim() : "");
     if (!desktop()) return;
+    // stage 3: chat transport — provider config lives in Rust until ChatTransport lands.
     void invoke("upsert_provider_config", {
       config: {
         provider: providerChoice,
@@ -136,6 +138,7 @@ export function CloudProviderSettings() {
       baseUrl: provider.needsBaseUrl ? baseUrl.trim() : null,
     };
     try {
+      // stage 3: chat transport — connection testing moves to ChatTransport.
       const result = desktop()
         ? await invoke<ProviderTestResult>("test_provider_connection", { request })
         : await testProviderInBrowser(request);
