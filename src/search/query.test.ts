@@ -48,7 +48,7 @@ describe("packaged search index", () => {
   });
 
   it("finds settings, glossary terms, and lab cards by their own words", () => {
-    expect(searchDocuments(documents, "keychain")[0]?.settingsTab).toBe("cloud");
+    expect(searchDocuments(documents, "keychain")[0]?.settingsTab).toBe("connection");
     expect(searchDocuments(documents, "induction head")[0]?.kind).toBe("glossary");
     expect(searchDocuments(documents, "arc diagram")[0]?.kind).toBe("card");
   });
