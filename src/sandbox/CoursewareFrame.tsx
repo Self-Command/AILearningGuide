@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { RpcHost, PROTOCOL_VERSION } from "./protocol";
+import type { SupervisorMessage } from "./supervisor.core";
 import { buildInner, buildWrapper, writeFrameDocument } from "./wrapper";
 
 /** jsdom reports the source of every frame message as null; the wrapper accepts null only under test. */
@@ -36,6 +37,36 @@ export interface CoursewareFrameProps {
   className?: string;
 }
 
+/** The frame's id on the shared supervisor; stable for the lifetime of the component. */
+function newFrameId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/**
+ * Opens the shared supervisor, or returns null when `SharedWorker` is unavailable
+ * (jsdom, or Firefox with `dom.workers.sharedWorkers.enabled` turned off). The
+ * caller keeps its in-page watchdog in that case.
+ */
+function openSupervisor(onMessage: (message: SupervisorMessage) => void): {
+  post: (message: SupervisorMessage) => void;
+  close: () => void;
+} | null {
+  if (typeof SharedWorker === "undefined") return null;
+  try {
+    const worker = new SharedWorker(new URL("./supervisor.worker.ts", import.meta.url), { type: "module" });
+    worker.port.addEventListener("message", (event: MessageEvent<SupervisorMessage>) => onMessage(event.data));
+    worker.port.start();
+    return {
+      post: (message) => worker.port.postMessage(message),
+      close: () => worker.port.close(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Mounts AI-generated courseware inside a double-`srcdoc` sandbox and hosts the
  * RPC channel for it.
@@ -64,6 +95,15 @@ export function CoursewareFrame({
   // Ticks since the last heartbeat. A counter rather than a clock: under fake timers
   // the clock never moves, and a stalled frame's own clock is not trustworthy anyway.
   const ticksSinceBeat = useRef(0);
+  // Identity on the shared supervisor, fixed for the component's lifetime so a rebuilt
+  // frame (new generation) re-registers under the same id and the worker re-arms it.
+  const frameId = useRef(newFrameId());
+  const supervisor = useRef<{ post: (message: SupervisorMessage) => void; close: () => void } | null>(null);
+  /** Ask the host to rebuild, from either watchdog. Bumping the generation remounts the iframe. */
+  const rebuild = useCallback(() => {
+    propsRef.current.onStall?.();
+    setGeneration((value) => value + 1);
+  }, []);
 
   // The RPC host dispatches by capability name, so every allowed capability gets its
   // own handler. Handlers read the latest props through a ref so a re-render never
@@ -91,6 +131,7 @@ export function CoursewareFrame({
 
       if (data.type === "heartbeat") {
         ticksSinceBeat.current = 0;
+        supervisor.current?.post({ type: "beat", frameId: frameId.current });
         return;
       }
       if (data.type === "ready") {
@@ -115,6 +156,22 @@ export function CoursewareFrame({
     return () => window.removeEventListener("message", onMessage);
   }, [host, post]);
 
+  // The out-of-page supervisor. It ticks on its own thread, so it still notices a
+  // silent frame when this page's main thread is busy (Firefox's case). A stall it
+  // reports for THIS frame takes the same rebuild path as the in-page watchdog.
+  useEffect(() => {
+    const handle = openSupervisor((message) => {
+      if (message.type === "stall" && message.frameId === frameId.current) rebuild();
+    });
+    supervisor.current = handle;
+    handle?.post({ type: "connect", frameId: frameId.current });
+    return () => {
+      handle?.post({ type: "disconnect", frameId: frameId.current });
+      handle?.close();
+      supervisor.current = null;
+    };
+  }, [rebuild]);
+
   // The watchdog. A frame that stops sending heartbeats is stuck (an infinite loop in
   // the courseware blocks its own timers, so no other signal would arrive); the only
   // reliable way out is to discard the frame and mount a new one. It ticks at the
@@ -126,12 +183,11 @@ export function CoursewareFrame({
       ticksSinceBeat.current += 1;
       if (ticksSinceBeat.current >= ticksPerStall) {
         ticksSinceBeat.current = 0;
-        propsRef.current.onStall?.();
-        setGeneration((value) => value + 1);
+        rebuild();
       }
     }, heartbeatMs);
     return () => window.clearInterval(timer);
-  }, [heartbeatMs, stallMs]);
+  }, [heartbeatMs, stallMs, rebuild]);
 
   // Mount the wrapper. jsdom does not execute a `srcdoc` document's scripts, so the
   // host writes the document explicitly; a real browser would have loaded it from
@@ -140,6 +196,9 @@ export function CoursewareFrame({
     const frame = frameRef.current;
     if (!frame) return;
     ticksSinceBeat.current = 0;
+    // A rebuilt frame is a fresh connection as far as the supervisor is concerned: it
+    // has not beaten yet, and the previous gap must not carry over.
+    supervisor.current?.post({ type: "connect", frameId: frameId.current });
     writeFrameDocument(frame, buildWrapper(heartbeatMs, TEST_MODE));
   }, [generation, heartbeatMs]);
 
