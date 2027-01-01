@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { simulateReadableStream } from "ai";
+import { z } from "zod";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { webChatTransport, desktopChatTransport, type ChatRequest } from "./chat-transport";
 import type { LocalChatChunk } from "@app/platform";
 import { ChatError } from "@app/chat/errors";
 import type { ChatMessage, ChatPart } from "@app/chat/types";
+import type { ToolDefinition } from "@app/chat/tools/types";
 
 const msg = (id: string, role: "user" | "assistant", text: string): ChatMessage => ({
   id,
@@ -141,6 +143,143 @@ describe("webChatTransport", () => {
     expect(onError).toHaveBeenCalledOnce();
     expect(onError.mock.calls[0][0]).toBeInstanceOf(ChatError);
     expect(onError.mock.calls[0][0].message).toContain("upstream exploded");
+  });
+
+  // ---- tool loop (stage 5A, Task 4) ----
+
+  /** A V4 stream that emits one `ping` tool call, then (on the next step) a text answer. */
+  const toolThenText = (toolName: string, input: unknown, answer: string) => {
+    let step = 0;
+    return new MockLanguageModelV4({
+      doStream: async () => {
+        step += 1;
+        if (step === 1) {
+          return {
+            stream: simulateReadableStream<LanguageModelV4StreamPart>({
+              chunks: [
+                { type: "tool-input-start" as const, id: "tc0", toolName },
+                { type: "tool-input-delta" as const, id: "tc0", delta: JSON.stringify(input) },
+                { type: "tool-input-end" as const, id: "tc0" },
+                // streamText parses a tool-call chunk's `input` as a raw JSON string (it calls .trim()),
+                // which is what real providers emit after the tool-input-* deltas.
+                { type: "tool-call" as const, toolCallId: "tc0", toolName, input: JSON.stringify(input) },
+                // The SDK runs a step's client tools only after the step's terminal chunk.
+                {
+                  type: "finish" as const,
+                  // V4 finish reasons are { unified, raw }; the SDK reads `.unified` to decide whether
+                  // to run the step's client tools (it runs for "stop" and "tool-calls").
+                  finishReason: { unified: "tool-calls" as const, raw: "tool-calls" },
+                  usage: {
+                    inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+                    outputTokens: { total: 1, text: 1, reasoning: 0 },
+                  },
+                },
+              ],
+              chunkDelayInMs: 0,
+              initialDelayInMs: 0,
+            }),
+          };
+        }
+        return { stream: textStream(answer) };
+      },
+    });
+  };
+
+  const pingTool = (overrides: Partial<ToolDefinition> = {}): ToolDefinition => ({
+    name: "ping",
+    description: "No-op ping.",
+    inputSchema: z.object({ n: z.number() }),
+    needsApproval: false,
+    timeoutMs: 8000,
+    execute: async () => ({ text: "pong" }),
+    ...overrides,
+  });
+
+  it("emits tool-call, then tool-result, then the final text when the model calls a tool", async () => {
+    const execute = vi.fn(async (args: unknown) => ({ text: `pong:${(args as { n: number }).n}` }));
+    const parts: ChatPart[] = [];
+    const ended: { message?: ChatMessage } = {};
+    await webChatTransport().stream(
+      request({ model: toolThenText("ping", { n: 3 }, "all done"), tools: [pingTool({ execute })] }),
+      { onPart: (part) => parts.push(part), onEnd: (m) => { ended.message = m; }, onError: vi.fn() },
+    ).done;
+    const types = parts.map((p) => p.type);
+    expect(types.indexOf("tool-call")).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf("tool-result")).toBeGreaterThan(types.indexOf("tool-call"));
+    expect(types.lastIndexOf("text")).toBeGreaterThan(types.indexOf("tool-result"));
+    expect(execute).toHaveBeenCalledWith({ n: 3 }, expect.objectContaining({ threadId: "t1", moduleId: "attention" }));
+    const call = parts.find((p) => p.type === "tool-call") as { toolName: string; args: unknown; toolCallId: string };
+    expect(call.toolName).toBe("ping");
+    expect(call.args).toEqual({ n: 3 });
+    expect(typeof call.toolCallId).toBe("string");
+    const result = parts.find((p) => p.type === "tool-result") as { toolCallId: string; result: unknown; isError?: boolean };
+    expect(result.toolCallId).toBe(call.toolCallId);
+    expect(result.result).toBe("pong:3");
+    expect(result.isError).toBeFalsy();
+    expect(ended.message?.status).toBe("complete");
+  });
+
+  it("turns a throwing tool into an error tool-result instead of a stream error", async () => {
+    const execute = vi.fn(async () => { throw new Error("disk on fire"); });
+    const parts: ChatPart[] = [];
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+    await webChatTransport().stream(
+      request({ model: toolThenText("ping", { n: 1 }, "recovered"), tools: [pingTool({ execute })] }),
+      { onPart: (part) => parts.push(part), onEnd, onError },
+    ).done;
+    const result = parts.find((p) => p.type === "tool-result") as { isError?: boolean; result: unknown };
+    expect(result.isError).toBe(true);
+    expect(String(result.result)).toContain("disk on fire");
+    expect(onError).not.toHaveBeenCalled();
+    expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it("denies a needsApproval tool under the default gate and never runs it", async () => {
+    const execute = vi.fn(async () => ({ text: "should not run" }));
+    const parts: ChatPart[] = [];
+    await webChatTransport().stream(
+      request({ model: toolThenText("ping", { n: 1 }, "ok"), tools: [pingTool({ needsApproval: true, execute })] }),
+      { onPart: (part) => parts.push(part), onEnd: () => {}, onError: vi.fn() },
+    ).done;
+    const result = parts.find((p) => p.type === "tool-result") as { isError?: boolean; result: unknown };
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(String(result.result)).toMatch(/denied/i);
+  });
+
+  it("honours a caller-supplied approval gate", async () => {
+    const execute = vi.fn(async () => ({ text: "ran" }));
+    const approval = { request: vi.fn(async () => true) };
+    const parts: ChatPart[] = [];
+    await webChatTransport().stream(
+      request({ model: toolThenText("ping", { n: 1 }, "ok"), tools: [pingTool({ needsApproval: true, execute })], approval }),
+      { onPart: (part) => parts.push(part), onEnd: () => {}, onError: vi.fn() },
+    ).done;
+    expect(approval.request).toHaveBeenCalledWith("ping", { n: 1 });
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it("aborts an in-flight tool's signal when the stream is detached", async () => {
+    let toolSignal: AbortSignal | undefined;
+    let release!: () => void;
+    const execute = vi.fn(
+      (_args: unknown, ctx: { signal: AbortSignal }) =>
+        new Promise<{ text: string }>((resolve) => {
+          toolSignal = ctx.signal;
+          release = () => resolve({ text: "late" });
+        }),
+    );
+    const parts: ChatPart[] = [];
+    const handle = webChatTransport().stream(
+      request({ model: toolThenText("ping", { n: 1 }, "never reached"), tools: [pingTool({ execute })] }),
+      { onPart: (part) => parts.push(part), onEnd: vi.fn(), onError: vi.fn() },
+    );
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    handle.detach();
+    await handle.done;
+    expect(toolSignal?.aborted).toBe(true);
+    release();
   });
 });
 

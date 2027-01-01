@@ -12,7 +12,7 @@
  * while the provider request runs to completion and is billed. On Web it aborts for real via
  * `abortSignal`. Real Desktop cancellation is a stage-5 follow-up.
  */
-import { streamText } from "ai";
+import { isStepCount, streamText, tool, type ToolSet } from "ai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -20,6 +20,7 @@ import type { LocalChatChunk } from "@app/platform";
 import { ChatError, classifyTransportError } from "@app/chat/errors";
 import { contextSystemPrompt } from "@app/chat/prompt";
 import type { ChatMessage, ChatPart } from "@app/chat/types";
+import type { ApprovalGate, ToolContext, ToolDefinition, ToolResult } from "@app/chat/tools/types";
 import { DEFAULT_MAX_REPLY_TOKENS } from "@app/lib/cloud-providers";
 import { isDesktop } from "./detect";
 
@@ -36,6 +37,10 @@ export interface ChatRequest {
   messages: ChatMessage[];
   moduleId: string | null;
   context?: ChatContext;
+  /** Tools the model may call this turn (stage 5A). Absent = a plain text reply. */
+  tools?: ToolDefinition[];
+  /** Consulted before a `needsApproval` tool runs. Defaults to a gate that denies them; the runtime wires the real one. */
+  approval?: ApprovalGate;
   /** Already built by the caller; the transport never sees an API key. */
   model: LanguageModelV4;
   providerId: string;
@@ -79,6 +84,63 @@ function newRequestId(): string {
 
 function isAbort(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === "AbortError";
+}
+
+/** Runs `promise` with a hard ceiling; a timeout rejects with a named error the caller maps to "Timed out". */
+function withTimeout<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new DOMException("Timed out", "TimeoutError")), ms);
+    const onAbort = () => reject(new DOMException("Cancelled", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { clearTimeout(timer); signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { clearTimeout(timer); signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
+
+/** The gate used when the caller supplies none: run free tools, refuse anything that needs a learner's OK. */
+const defaultApproval: ApprovalGate = {
+  request: async () => false,
+};
+
+/**
+ * Maps our tool definitions onto AI SDK `tool()` objects. The `tool-call` part is emitted from inside
+ * `execute` (which receives the authoritative `toolCallId`) so the `tool-call` → `tool-result` order
+ * never depends on how `fullStream` interleaves tool parts with text.
+ */
+function toAiSdkTools(
+  defs: ReadonlyArray<ToolDefinition>,
+  ctx: Omit<ToolContext, "approval">,
+  approval: ApprovalGate,
+  callbacks: ChatStreamCallbacks,
+): ToolSet {
+  const out: ToolSet = {};
+  for (const def of defs) {
+    out[def.name] = tool({
+      description: def.description,
+      inputSchema: def.inputSchema,
+      execute: async (args: unknown, options: { toolCallId: string }) => {
+        callbacks.onPart({ type: "tool-call", toolCallId: options.toolCallId, toolName: def.name, args });
+        let result: ToolResult;
+        try {
+          if (def.needsApproval && !(await approval.request(def.name, args))) {
+            result = { text: "Denied", isError: true };
+          } else {
+            result = await withTimeout(def.execute(args, { ...ctx, approval }), def.timeoutMs, ctx.signal);
+          }
+        } catch (error) {
+          result = {
+            text: isAbort(error) ? "Cancelled" : error instanceof Error ? error.message : String(error),
+            isError: true,
+          };
+        }
+        callbacks.onPart({ type: "tool-result", toolCallId: options.toolCallId, result: result.text, isError: result.isError });
+        return result;
+      },
+    });
+  }
+  return out;
 }
 
 function finalAssistantMessage(request: ChatRequest, parts: ReadonlyArray<ChatPart>): ChatMessage {
@@ -129,6 +191,8 @@ export function webChatTransport(): ChatTransport {
 
       const parts: ChatPart[] = [];
       let failure: ChatError | null = null;
+      const toolCtx = { threadId: request.threadId, moduleId: request.moduleId, signal: controller.signal };
+      const approval = request.approval ?? defaultApproval;
       try {
         const result = streamText({
           model: request.model,
@@ -137,6 +201,9 @@ export function webChatTransport(): ChatTransport {
             role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
             content: textOfParts(message.parts),
           })),
+          ...(request.tools?.length
+            ? { tools: toAiSdkTools(request.tools, toolCtx, approval, callbacks), stopWhen: isStepCount(8) }
+            : {}),
           abortSignal: controller.signal,
           onError: (error) => {
             if (isAbort(error)) return;
