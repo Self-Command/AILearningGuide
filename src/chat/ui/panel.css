@@ -84,3 +84,29 @@
   flex-direction: column;
   min-height: 0;
 }
+
+.chat-panel__tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.35rem 0.75rem 0;
+}
+
+.chat-panel__tabs button {
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.chat-panel__tabs button[aria-selected="true"] {
+  border-color: var(--module-accent);
+  color: var(--ink);
+}
+
+.chat-panel__studio {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+}

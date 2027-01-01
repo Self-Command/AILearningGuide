@@ -11,6 +11,7 @@ import {
 } from "@app/course-studio/pipeline";
 import { toPackage } from "@app/course-studio/to-package";
 import type { StudioState, StudioStep } from "@app/course-studio/types";
+import type { OutlineData } from "@app/course-studio/types";
 import type { ModelSlot } from "@app/platform/provider-config";
 import { buildModel } from "@app/chat/providers/registry";
 import { probeCapabilities } from "@app/chat/providers/capabilities";
@@ -76,6 +77,10 @@ interface CourseStudioState {
   dismiss(): void;
   setBrief(brief: Brief): void;
   setUserCourseCount(count: number): void;
+  /** Edits the outline in place (the editor's fields); re-confirmation is the user's call. */
+  updateOutline(patch: Partial<OutlineData>): void;
+  /** Drops one reference by index; an unverified entry is kept until the user removes it. */
+  removeReference(index: number): void;
   toPackage(): ReturnType<typeof toPackage> | null;
 }
 
@@ -135,6 +140,19 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
   dismiss: () => set({ state: null, brief: null, error: null, busy: false }),
   setBrief: (brief) => set({ brief }),
   setUserCourseCount: (userCourseCount) => set({ userCourseCount }),
+  updateOutline: (patch) =>
+    set((state) => {
+      if (!state.state?.outline) return state;
+      return {
+        state: { ...state.state, outline: { ...state.state.outline, ...patch }, confirmedA: false },
+      };
+    }),
+  removeReference: (index) =>
+    set((state) => {
+      if (!state.state) return state;
+      const references = state.state.references.filter((_, position) => position !== index);
+      return { state: { ...state.state, references, confirmedA: false } };
+    }),
   toPackage: () => {
     const current = get().state;
     return current ? toPackage(current, get().userCourseCount) : null;

@@ -1,12 +1,15 @@
 import { MessageCircle, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { IconButton } from "@app/components/IconButton";
 import type { ChatThread } from "@app/chat/types";
 import { useAppStore } from "@app/store/app-store";
 import { useChatStore } from "@app/store/chat-store";
 import { ThreadList } from "./ThreadList";
 import { ThreadView } from "./ThreadView";
+import { StudioPanel } from "@app/course-studio/ui/StudioPanel";
 import "./panel.css";
+
+type PanelTab = "chat" | "studio";
 
 export interface ChatPanelProps {
   /** Resolves a module id to its title for the scoped header; tests inject one, the app reads the registry. */
@@ -30,6 +33,7 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
   const newThread = useChatStore((state) => state.newThread);
   const migrationNotice = useChatStore((state) => state.chatMigrationNotice);
   const dismissMigrationNotice = useChatStore((state) => state.dismissMigrationNotice);
+  const [tab, setTab] = useState<PanelTab>("chat");
 
   useEffect(() => {
     if (!open) return;
@@ -67,18 +71,34 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
           </IconButton>
         </div>
       )}
-      <div className="chat-panel__thread-list">
-        <ThreadList />
+      <div className="chat-panel__tabs" role="tablist" aria-label="Panel">
+        <button type="button" role="tab" aria-selected={tab === "chat"} onClick={() => setTab("chat")}>
+          Threads
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "studio"} onClick={() => setTab("studio")}>
+          Studio
+        </button>
       </div>
-      <div className="chat-panel__thread-view">
-        {view ? (
-          <ThreadView thread={view} />
-        ) : (
-          <button type="button" className="chat-panel__start" onClick={() => void newThread()}>
-            Start a conversation
-          </button>
-        )}
-      </div>
+      {tab === "studio" ? (
+        <div className="chat-panel__studio">
+          <StudioPanel />
+        </div>
+      ) : (
+        <>
+          <div className="chat-panel__thread-list">
+            <ThreadList />
+          </div>
+          <div className="chat-panel__thread-view">
+            {view ? (
+              <ThreadView thread={view} />
+            ) : (
+              <button type="button" className="chat-panel__start" onClick={() => void newThread()}>
+                Start a conversation
+              </button>
+            )}
+          </div>
+        </>
+      )}
       </aside>
     </>
   );
