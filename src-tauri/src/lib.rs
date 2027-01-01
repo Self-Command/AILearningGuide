@@ -1,5 +1,6 @@
 mod cloud_providers;
 mod local_ai;
+mod mcp;
 mod search_index;
 mod speech;
 
@@ -911,6 +912,9 @@ pub fn run() {
             local_ai::stop_local_ai,
             local_ai::remove_local_ai,
             local_ai::local_chat
+            ,
+            mcp::mcp_list_tools,
+            mcp::mcp_call_tool
         ])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
