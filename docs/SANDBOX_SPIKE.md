@@ -21,7 +21,7 @@ Date of run: 2026-12-31 · Branch: `feat/foundation-sandbox-validator` · Commit
 
 | Platform | Engine (ms) | Hello JSX renders | fetch blocked | navigation reported | loop → inner heartbeat stops (last count) | loop → stall ≤ 4 s | ready = 1 | Background tab | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Chrome (latest, 2026-12-31) | 119 | ✅ `rendered: Hello from the sandbox …` | ✅ fetch/XHR/WebSocket all `blocked:` | ✅ `navigations` increments, frame rebuilt | 0 (relay drops inner beats) | ✅ wrapper beats froze at 1; rebuilt every 3 s | ✅ 1 | not yet run | Loop blocks the wrapper's timers too (same process). |
+| Chrome (latest, 2026-12-31) | 167 (in-app Chromium, controller run) | ✅ `rendered: Hello from the sandbox …`; in-frame button click increments count (React events work) | ✅ fetch/XHR/WebSocket all `blocked:`; `probe finished`; no `LEAK` | not yet run (needs manual `location.href` from frame console) | 0 (relay drops inner beats) | ✅ wrapper beats froze; `stall: frame rebuilt` every 3 s, no crash | ✅ 1 | not yet run | **Loop freezes ALL frames on the page, not only its own wrapper:** the idle hello and network frames stopped heartbeating too and were rebuilt every 3 s. Same renderer process for every srcdoc frame on this origin. Consequence for the spec: one hung courseware stalls every sandbox on screen; the host must rebuild all of them (today it does). |
 | Firefox (latest) | | | | | | | | | |
 | Safari (latest) | | | | | | | | | |
 | Windows WebView2 (`npm run tauri dev`) | | | | | | | | | |
