@@ -7,6 +7,15 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // Playwright starts the production preview itself and waits for the port, so the workflow
+  // only has to build and run the tests. `reuseExistingServer` keeps a local run from
+  // colliding with a preview the developer already started.
+  webServer: {
+    command: "npm run preview -- --port 4173 --strictPort",
+    url: "http://localhost:4173",
+    reuseExistingServer: true,
+    timeout: 60_000,
+  },
   timeout: 240_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
