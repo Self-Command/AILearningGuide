@@ -1,0 +1,245 @@
+import { describe, expect, it, vi } from "vitest";
+import { createCourseStudioTools, type CourseStudioStoreSlice } from "./course-studio-tools";
+import type { StudioState, StudioStep } from "@app/course-studio/types";
+import type { RegenerateTarget } from "@app/store/course-studio-store";
+
+const STEPS: StudioStep[] = ["outline", "research", "content", "lab", "checkpoint"];
+
+function stateWith(overrides: Partial<StudioState> = {}): StudioState {
+  return {
+    id: "user-my-lab",
+    slug: "my-lab",
+    title: "My Lab",
+    step: "outline",
+    statuses: Object.fromEntries(STEPS.map((step) => [step, "idle"])) as StudioState["statuses"],
+    references: [],
+    sections: { simple: {}, plain: {}, standard: {} },
+    issues: [],
+    provenance: {
+      model: "test-model",
+      provider: "test",
+      structuredRung: "schema",
+      startedAt: "2027-01-02T00:00:00.000Z",
+      updatedAt: "2027-01-02T00:00:00.000Z",
+      repairRounds: Object.fromEntries(STEPS.map((step) => [step, 0])) as Record<StudioStep, number>,
+    },
+    confirmedA: false,
+    confirmedB: false,
+    ...overrides,
+  };
+}
+
+/** A store double whose `getState()` returns the scripted snapshot plus spy actions. */
+function fakeStore(initial: StudioState | null, overrides: Partial<ReturnType<CourseStudioStoreSlice["getState"]>> = {}) {
+  const calls = {
+    start: vi.fn(async () => undefined),
+    confirmA: vi.fn(),
+    confirmB: vi.fn(),
+    regenerate: vi.fn(async () => undefined),
+  };
+  let current = initial;
+  const store: CourseStudioStoreSlice = {
+    getState: () => ({
+      state: current,
+      brief: null,
+      userCourseCount: 0,
+      busy: false,
+      error: null,
+      ...calls,
+      ...overrides,
+      dismiss: () => undefined,
+      setBrief: () => undefined,
+      setUserCourseCount: () => undefined,
+      toPackage: () => null,
+    }),
+  };
+  return { store, calls };
+}
+
+const run = async (tool: ReturnType<typeof createCourseStudioTools>[number], args: unknown, approval = true) => {
+  const result = await tool.execute(args, {
+    threadId: "t1",
+    moduleId: null,
+    signal: new AbortController().signal,
+    approval: { request: async () => approval },
+  });
+  return { result };
+};
+
+describe("course studio tools", () => {
+  it("registers the four tools with approval on the two that change course state", () => {
+    const { store } = fakeStore(null);
+    const tools = createCourseStudioTools({ store });
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "course_start",
+      "course_status",
+      "course_confirm",
+      "course_regenerate",
+    ]);
+    expect(tools.find((tool) => tool.name === "course_start")?.needsApproval).toBe(false);
+    expect(tools.find((tool) => tool.name === "course_status")?.needsApproval).toBe(false);
+    expect(tools.find((tool) => tool.name === "course_confirm")?.needsApproval).toBe(true);
+    expect(tools.find((tool) => tool.name === "course_regenerate")?.needsApproval).toBe(true);
+    for (const tool of tools) expect(tool.timeoutMs).toBe(8_000);
+  });
+
+  it("course_start derives a slug and title from the brief and runs the outline", async () => {
+    const { store, calls } = fakeStore(null);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "How attention heads route information" });
+    expect(calls.start).toHaveBeenCalledWith(
+      "how-attention-heads-route-information",
+      "How Attention Heads Route Information",
+      expect.objectContaining({ topic: "How attention heads route information" }),
+    );
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toContain("How Attention Heads Route Information");
+    expect(result.text).toMatch(/outline/i);
+  });
+
+  it("course_start accepts a structured brief with an audience and keeps acronym casing in the title", async () => {
+    const { store, calls } = fakeStore(null);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    await run(tool, { brief: JSON.stringify({ topic: "LoRA adapters", audience: "ML engineers" }) });
+    expect(calls.start).toHaveBeenCalledWith(
+      "lora-adapters",
+      "LoRA Adapters",
+      expect.objectContaining({ topic: "LoRA adapters", audience: "ML engineers" }),
+    );
+  });
+
+  it("course_start reports a parked outline with its issue count", async () => {
+    const { store } = fakeStore(
+      stateWith({
+        statuses: { ...stateWith().statuses, outline: "needs-human" },
+        issues: [
+          { code: "studio/prerequisite", path: "outline", message: "No lab named \"transformers\"." },
+          { code: "studio/slug", path: "outline", message: "Slug already taken." },
+        ],
+      }),
+    );
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "Transformers" });
+    // start() is a spy that does not change state; the report reads the (parked) snapshot.
+    expect(result.text).toMatch(/2 issues/);
+    expect(result.text).toMatch(/needs-human/);
+  });
+
+  it("course_start refuses an empty brief without touching the store", async () => {
+    const { store, calls } = fakeStore(null);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "   " });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/brief/i);
+    expect(calls.start).not.toHaveBeenCalled();
+  });
+
+  it("course_status summarises every step, the issue count and both confirmations", async () => {
+    const { store } = fakeStore(
+      stateWith({
+        step: "content",
+        statuses: { ...stateWith().statuses, outline: "done", research: "done", content: "needs-human" },
+        issues: [{ code: "lesson/readability", path: "content/simple.mdx", message: "too long" }],
+        confirmedA: true,
+      }),
+    );
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_status")!;
+    const { result } = await run(tool, {});
+    expect(result.isError).toBeFalsy();
+    for (const step of STEPS) expect(result.text).toContain(step);
+    expect(result.text).toMatch(/needs-human/);
+    expect(result.text).toMatch(/issues: 1\b/);
+    expect(result.text).toMatch(/confirmed A: yes/i);
+    expect(result.text).toMatch(/confirmed B: no/i);
+  });
+
+  it("course_status says so when no course is in progress", async () => {
+    const { store } = fakeStore(null);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_status")!;
+    const { result } = await run(tool, {});
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/no course/i);
+  });
+
+  it("course_confirm requires approval and does nothing when denied", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "A" }, false);
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("Denied");
+    expect(calls.confirmA).not.toHaveBeenCalled();
+    expect(calls.confirmB).not.toHaveBeenCalled();
+  });
+
+  it("course_confirm A confirms the outline and reports it", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "A" });
+    expect(calls.confirmA).toHaveBeenCalledOnce();
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toMatch(/outline confirmed/i);
+  });
+
+  it("course_confirm B reports a refusal with the remaining issue count", async () => {
+    const confirmB = vi.fn(() => {
+      throw new Error("The course still has 3 validator issue(s); fix them before confirming.");
+    });
+    const { store } = fakeStore(stateWith({ confirmedA: true }), { confirmB });
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "B" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("Not ready: 3 issues remain");
+    expect(confirmB).toHaveBeenCalledOnce();
+  });
+
+  it("course_confirm B succeeds when the validator is clean", async () => {
+    const { store, calls } = fakeStore(stateWith({ confirmedA: true }));
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "B" });
+    expect(calls.confirmB).toHaveBeenCalledOnce();
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toMatch(/confirmed|ready/i);
+  });
+
+  it("course_confirm rejects an unknown point", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "C" });
+    expect(result.isError).toBe(true);
+    expect(calls.confirmA).not.toHaveBeenCalled();
+    expect(calls.confirmB).not.toHaveBeenCalled();
+  });
+
+  it("course_regenerate resolves a '<mode>/<heading>' target to a section", async () => {
+    const { store, calls } = fakeStore(stateWith({ confirmedA: true }));
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_regenerate")!;
+    const { result } = await run(tool, { target: "plain/What to notice" });
+    expect(calls.regenerate).toHaveBeenCalledWith({ mode: "plain", sectionHeading: "What to notice" });
+    expect(result.isError).toBeFalsy();
+    expect(result.text).toMatch(/regenerat/i);
+  });
+
+  it("course_regenerate passes a step name through unchanged", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_regenerate")!;
+    await run(tool, { target: "lab" });
+    expect(calls.regenerate).toHaveBeenCalledWith("lab" satisfies RegenerateTarget);
+  });
+
+  it("course_regenerate rejects a target that is neither a step nor '<mode>/<heading>'", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_regenerate")!;
+    const { result } = await run(tool, { target: "not-a-step/What to notice" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/step|mode/i);
+    expect(calls.regenerate).not.toHaveBeenCalled();
+  });
+
+  it("course_regenerate requires approval and does nothing when denied", async () => {
+    const { store, calls } = fakeStore(stateWith());
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_regenerate")!;
+    const { result } = await run(tool, { target: "lab" }, false);
+    expect(result.text).toBe("Denied");
+    expect(calls.regenerate).not.toHaveBeenCalled();
+  });
+});
