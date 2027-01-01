@@ -243,12 +243,14 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    fn one_document(id: &str, body: &str) -> IndexedDocument {
+    /// `title` and `subtitle` are indexed alongside `body` (`search_fts MATCH` covers all three),
+    /// so a document meant to NOT contain a term must keep it out of every field.
+    fn one_document(id: &str, title: &str, body: &str) -> IndexedDocument {
         serde_json::from_value(serde_json::json!({
             "id": id,
             "kind": "learn",
-            "title": "Zorbulon",
-            "subtitle": "Standard · Zorbulon Basics",
+            "title": title,
+            "subtitle": format!("Standard · {title}"),
             "body": body,
             "moduleId": "user-zorbulon-basics",
             "moduleTitle": "Zorbulon Basics",
@@ -275,7 +277,7 @@ mod tests {
         assert!(search_user_index_in(&path, "zorbulon", 8).unwrap().is_empty());
 
         assert_eq!(
-            rebuild_user_index_in(&path, &[one_document("user:zorbulon-basics:learn:standard:what-it-is", "a zorbulon unit")]).unwrap(),
+            rebuild_user_index_in(&path, &[one_document("user:zorbulon-basics:learn:standard:what-it-is", "Zorbulon", "a zorbulon unit")]).unwrap(),
             1
         );
         let hits = search_user_index_in(&path, "zorbulon", 8).unwrap();
@@ -284,7 +286,9 @@ mod tests {
         assert_eq!(hits[0].group_id.as_deref(), Some("mine"));
 
         // Rebuilding with a different document set drops the old row entirely.
-        rebuild_user_index_in(&path, &[one_document("user:other:learn:standard:what-it-is", "nothing about the old term")]).unwrap();
+        // The replacement must not carry the old term in ANY indexed field (title/subtitle/body),
+        // otherwise the FTS match is a legitimate hit on the new document, not a stale row.
+        rebuild_user_index_in(&path, &[one_document("user:other:learn:standard:what-it-is", "Other", "nothing about the old term")]).unwrap();
         assert!(search_user_index_in(&path, "zorbulon", 8).unwrap().is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
