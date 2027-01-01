@@ -91,7 +91,14 @@ export function MyCoursesPanel({ deps = defaultPanelDeps() }: { deps?: MyCourses
   const canInstall = studioPackage !== null && issues.length === 0;
 
   const reload = async () => {
-    setCourses(await deps.repository.list());
+    // A private-mode window (no IndexedDB) or an unreadable course folder must leave the panel
+    // usable — an empty list with a notice, never an unhandled rejection from the effect.
+    try {
+      setCourses(await deps.repository.list());
+    } catch (error) {
+      setCourses([]);
+      setNotice(`Could not read your installed courses: ${String(error)}`);
+    }
   };
 
   useEffect(() => {

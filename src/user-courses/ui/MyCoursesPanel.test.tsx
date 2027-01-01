@@ -71,6 +71,25 @@ afterEach(() => {
 });
 
 describe("MyCoursesPanel", () => {
+  it("stays usable when the course repository cannot be read (private mode, missing folder)", async () => {
+    mount({
+      repository: {
+        list: async () => {
+          throw new Error("indexedDB is not defined");
+        },
+        read: async () => null,
+        write: async () => undefined,
+        delete: async () => undefined,
+      },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text()).toContain("Could not read your installed courses");
+    expect(text()).toContain("indexedDB is not defined");
+    expect(container.querySelector("[role=alert]")).not.toBeNull();
+  });
+
   it("lists the installed courses with their provenance and a validated badge", async () => {
     mount();
     await act(async () => {
