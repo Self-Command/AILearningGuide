@@ -106,16 +106,19 @@ async function waitForStep(page: Page, step: string, timeout: number) {
  */
 async function pickSlot(page: Page, slot: "chat" | "generate" | "review") {
   const value = `${PROVIDER}/${MODEL}`;
-  const select = page.locator(`select#model-picker-${slot}`);
+  const picker = page.locator(`.model-picker[data-slot=${slot}]`);
+  const select = picker.locator(`select#model-picker-${slot}`);
   await expect(select).toBeVisible();
+  // Discovery runs when the picker mounts; the manual fallback only renders once it settles.
+  await expect(picker.getByText(/Discovering .* models/i)).toHaveCount(0, { timeout: 30_000 });
   if (await select.locator(`option[value="${value}"]`).count()) {
     await select.selectOption(value);
   } else {
-    const manual = page.locator(`.model-picker[data-slot=${slot}] .model-picker__fallback`);
+    const manual = picker.locator(".model-picker__fallback");
     if (await manual.evaluate((element) => element instanceof HTMLDetailsElement && !element.open).catch(() => false)) {
       await manual.locator("summary").click();
     }
-    await manual.getByLabel("Model ID").fill(MODEL);
+    await manual.locator("label.model-picker__manual input").fill(MODEL);
     await manual.getByRole("button", { name: "Use this model" }).click();
   }
   await expect(select).toHaveValue(value, { timeout: 10_000 });
