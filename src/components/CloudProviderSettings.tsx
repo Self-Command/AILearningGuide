@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { secretStore } from "@app/platform";
 import {
   catalogModels,
   cloudProviders,
@@ -61,11 +62,12 @@ export function CloudProviderSettings() {
   };
 
   useEffect(() => {
-    if (!desktop()) return;
     let cancelled = false;
     void Promise.all([
-      invoke<boolean>("has_provider_secret", { provider: providerChoice }).catch(() => false),
-      invoke<ProviderConfig | null>("get_provider_config", { provider: providerChoice }).catch(() => null),
+      secretStore().has(providerChoice),
+      desktop()
+        ? invoke<ProviderConfig | null>("get_provider_config", { provider: providerChoice }).catch(() => null)
+        : Promise.resolve(null),
     ]).then(([stored, config]) => {
       if (cancelled) return;
       setKeyStored(Boolean(stored));
@@ -156,23 +158,18 @@ export function CloudProviderSettings() {
       report({ ok: false, message: "Choose a model or enter a model ID." });
       return;
     }
-    if (!desktop()) {
-      store.setProviderModel(modelId);
-      store.setProviderBaseUrl(provider.needsBaseUrl ? baseUrl.trim() : "");
-      report({ ok: false, message: "The model is saved here. Keys can only be stored in the signed desktop app." });
-      return;
-    }
     setBusy("save");
-    setStatus("Writing the key to the OS keychain…");
+    // Desktop keeps the copy it shipped with; the browser stores in localStorage instead.
+    setStatus(desktop() ? "Writing the key to the OS keychain…" : "Storing the key in this browser…");
     setStatusKind("idle");
     try {
       if (apiKey.trim()) {
-        await invoke("set_provider_secret", { provider: providerChoice, secret: apiKey.trim() });
+        await secretStore().set(providerChoice, apiKey.trim());
         setApiKey("");
         setKeyStored(true);
       }
       persistPreference(true);
-      setStatus("Stored in the OS keychain. Connection ready.");
+      setStatus(desktop() ? "Stored in the OS keychain. Connection ready." : "Stored in this browser. Connection ready.");
       setStatusKind("ok");
     } catch (error) {
       report({ ok: false, message: `Could not store the key: ${String(error)}` });
@@ -185,9 +182,7 @@ export function CloudProviderSettings() {
     if (!window.confirm(`Remove the stored ${provider.name} key from this device?`)) return;
     setBusy("remove");
     try {
-      if (desktop()) {
-        await invoke("delete_provider_secret", { provider: providerChoice });
-      }
+      await secretStore().delete(providerChoice);
       setKeyStored(false);
       persistPreference(false);
       setStatus("Cloud provider disconnected.");
@@ -211,7 +206,7 @@ export function CloudProviderSettings() {
               : "Pick a provider, choose a model, then test the key before storing it."}
           </span>
         </div>
-        {connected && <b>keychain</b>}
+        {connected && <b>{desktop() ? "keychain" : "browser"}</b>}
       </div>
 
       <div className="provider-form">
