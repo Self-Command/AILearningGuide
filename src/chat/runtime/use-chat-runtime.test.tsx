@@ -175,7 +175,6 @@ function Harness({
     onThreadSwitched,
     newId,
   });
-  if (process.env.VITEST_DEBUG_GATE) console.log("EXPOSE render, messages=", JSON.stringify(messages.map((m) => [m.id, m.parts.map((p) => p.type + (p.type === "tool-call" ? ":" + (p.approval ?? "-") : ""))])));
   expose({
     get messages() {
       return messages;

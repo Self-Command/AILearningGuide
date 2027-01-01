@@ -352,6 +352,17 @@ export function desktopChatTransport(invokeFn: InvokeFn, listenFn: ListenFn): Ch
           question,
           tools: request.tools,
           ctx,
+          // The runtime's approval gate matches a request to the `tool-call` part by id, so the
+          // call part must be emitted BEFORE the gate is consulted; the same id rides the result
+          // part so the card pairs them. Late parts after detach are dropped with everything else.
+          onToolCall: (name, args, id) => {
+            if (detached) return;
+            callbacks.onPart({ type: "tool-call", toolCallId: id, toolName: name, args });
+          },
+          onToolResult: (id, ok, text) => {
+            if (detached) return;
+            callbacks.onPart({ type: "tool-result", toolCallId: id, result: text, isError: !ok });
+          },
           callModel: async (turns) => {
             const stepRequest = cloudRequestFor(request, [...priorTurns, ...turns], newRequestId(), true);
             return invokeFn<string>("cloud_chat", { request: stepRequest });

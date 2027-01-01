@@ -152,6 +152,55 @@ describe("runToolLoop", () => {
     expect(fed).toContain("Denied");
   });
 
+  it("announces a tool call BEFORE the gate is consulted, with the id the gate and result share", async () => {
+    const execute = vi.fn(async () => ({ text: "opened" }));
+    const order: string[] = [];
+    const onToolCall = vi.fn((name: string, _args: unknown, id: string) => {
+      order.push(`call:${name}:${id}`);
+    });
+    const approval = {
+      request: vi.fn(async (name: string) => {
+        order.push(`gate:${name}`);
+        return true;
+      }),
+    };
+    const onToolResult = vi.fn((id: string, ok: boolean, text: string) => {
+      order.push(`result:${id}:${ok}:${text}`);
+    });
+    const { callModel } = scripted(
+      '<tool_call>{"name":"open_module","arguments":{"moduleIdOrSlug":"attention"}}</tool_call>',
+      "Opened it.",
+    );
+    await runToolLoop({
+      question: "Open attention",
+      callModel,
+      tools: [def("open_module", execute, true)],
+      ctx: { ...ctx(), approval },
+      onToolCall,
+      onToolResult,
+      newId: () => "call-7",
+    });
+    expect(order).toEqual(["call:open_module:call-7", "gate:open_module", "result:call-7:true:opened"]);
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
+  it("reports a denied call as a tool result so the card can show the outcome", async () => {
+    const onToolResult = vi.fn();
+    const { callModel } = scripted(
+      '<tool_call>{"name":"open_module","arguments":{}}</tool_call>',
+      "Fine.",
+    );
+    await runToolLoop({
+      question: "Open it",
+      callModel,
+      tools: [def("open_module", vi.fn(async () => ({ text: "x" })), true)],
+      ctx: { ...ctx(), approval: { request: async () => false } },
+      onToolResult,
+      newId: () => "call-8",
+    });
+    expect(onToolResult).toHaveBeenCalledWith("call-8", false, "Denied");
+  });
+
   it("never hands the model two adjacent user turns at any step", async () => {
     const { callModel, seen } = scripted(
       '<tool_call>{"name":"web_search","arguments":{"q":"1"}}</tool_call>',

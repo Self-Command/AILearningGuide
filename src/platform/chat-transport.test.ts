@@ -438,9 +438,14 @@ describe("desktopChatTransport", () => {
       expect(prompt.startsWith('You are the topic guide for the learning module "{module_title}".')).toBe(true);
       expect(prompt.indexOf("Available tools:")).toBeGreaterThan(prompt.indexOf("Current live interactive state:"));
       expect(prompt).toContain("- web_search: Search the web (input: query)");
-      // Only the final reply is streamed as a part; the intermediate reply carries tool markup.
-      expect(onPart).toHaveBeenCalledTimes(1);
-      expect(onPart.mock.calls[0][0]).toEqual({ type: "text", text: "Attention is a weighted sum." });
+      // The final reply is streamed as a text part (the intermediate reply carries tool markup and
+      // is never shown), flanked by the tool call and its result so the card can render them.
+      const parts = onPart.mock.calls.map((call) => call[0] as { type: string; toolCallId?: string; toolName?: string; text?: string; isError?: boolean });
+      expect(parts.map((part) => part.type)).toEqual(["tool-call", "tool-result", "text"]);
+      expect(parts[0]).toMatchObject({ type: "tool-call", toolName: "web_search", args: { query: "attention" } });
+      expect(parts[1]).toMatchObject({ type: "tool-result", isError: false });
+      expect(parts[1].toolCallId).toBe(parts[0].toolCallId);
+      expect(parts[2]).toEqual({ type: "text", text: "Attention is a weighted sum." });
       expect(onEnd).toHaveBeenCalledOnce();
       expect(execute).toHaveBeenCalledTimes(1);
       // Ruling #2: the second call's history alternates user/assistant; the tool result is its own
@@ -467,6 +472,45 @@ describe("desktopChatTransport", () => {
       const request = (h.calls[0][1] as { request: Record<string, unknown> }).request;
       expect(request.systemPrompt).toBeNull();
       expect(request.message).toBe("second");
+    });
+
+    it("emits the tool-call part BEFORE the gate, so a needsApproval tool waits for the user on desktop", async () => {
+      const h = harness();
+      h.invoke.mockImplementation(async (cmd: string, args?: unknown) => {
+        h.calls.push([cmd, args]);
+        const request = (args as { request: { message: string } }).request;
+        return request.message.includes("<tool_result>")
+          ? "Opened Attention."
+          : '<tool_call>{"name":"open_module","arguments":{"moduleIdOrSlug":"attention"}}</tool_call>';
+      });
+      const execute = vi.fn(async () => ({ text: "Opened Attention" }));
+      const openTool: ToolDefinition = { ...pingTool(execute), name: "open_module", needsApproval: true };
+      // A gate that mirrors the runtime's: it can only answer once the call part exists, keyed by id.
+      let announce!: (id: string) => void;
+      const announced = new Promise<string>((resolve) => (announce = resolve));
+      const approval = {
+        request: vi.fn(async (_name: string) => {
+          const id = await announced;
+          return id.length > 0;
+        }),
+      };
+      const onPart = vi.fn((part: { type: string; toolCallId?: string }) => {
+        if (part.type === "tool-call") announce(part.toolCallId!);
+      });
+      const onEnd = vi.fn();
+      const handle = desktopChatTransport(h.invoke as never, h.listen as never).stream(
+        { ...base(), tools: [openTool], approval },
+        { onPart, onEnd, onError: vi.fn() },
+      );
+      await handle.done;
+      // The gate was consulted only after the call part was announced, and the tool ran once.
+      expect(approval.request).toHaveBeenCalledWith("open_module", { moduleIdOrSlug: "attention" });
+      expect(execute).toHaveBeenCalledOnce();
+      const parts = onPart.mock.calls.map((call) => call[0] as { type: string; toolCallId?: string; isError?: boolean });
+      expect(parts.map((part) => part.type)).toEqual(["tool-call", "tool-result", "text"]);
+      expect(parts[1].toolCallId).toBe(parts[0].toolCallId);
+      expect(parts[1].isError).toBe(false);
+      expect(onEnd).toHaveBeenCalledOnce();
     });
   });
 });

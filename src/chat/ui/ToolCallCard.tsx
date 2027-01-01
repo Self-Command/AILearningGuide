@@ -52,10 +52,20 @@ export function ToolCallCard({ part, onApprove }: ToolCallCardProps) {
         </span>
         {isCall && approval === "pending" && (
           <span className="chat-tool__approval">
-            <button type="button" className="chat-tool__approve" onClick={() => onApprove?.(part.toolCallId, true)}>
+            <button
+              type="button"
+              className="chat-tool__approve"
+              aria-label={`Approve ${part.toolName}`}
+              onClick={() => onApprove?.(part.toolCallId, true)}
+            >
               Approve
             </button>
-            <button type="button" className="chat-tool__deny" onClick={() => onApprove?.(part.toolCallId, false)}>
+            <button
+              type="button"
+              className="chat-tool__deny"
+              aria-label={`Deny ${part.toolName}`}
+              onClick={() => onApprove?.(part.toolCallId, false)}
+            >
               Deny
             </button>
           </span>

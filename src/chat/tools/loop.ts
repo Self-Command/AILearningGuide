@@ -22,6 +22,14 @@ export interface RunToolLoopOptions {
   tools: ReadonlyArray<ToolDefinition>;
   ctx: ToolContext;
   maxSteps?: number;
+  /** Fired as soon as a call is parsed and BEFORE the approval gate is consulted, so the host can
+   *  surface the call while the user is still deciding. The id is the one the gate lookup and the
+   *  `tool-result` part both use. */
+  onToolCall?: (name: string, args: unknown, toolCallId: string) => void;
+  /** Fired after execution (or a refusal) with the outcome the model is fed. */
+  onToolResult?: (toolCallId: string, ok: boolean, text: string) => void;
+  /** Id generator for tool calls; injectable so tests are deterministic. */
+  newId?: () => string;
 }
 
 export interface RunToolLoopResult {
@@ -31,6 +39,11 @@ export interface RunToolLoopResult {
 
 const OPEN = "<tool_call>";
 const CLOSE = "</tool_call>";
+
+const defaultNewId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 /**
  * Reads the first `<tool_call>…</tool_call>` whose body is a JSON object with a string `name`.
@@ -92,7 +105,8 @@ function toolResultTurn(name: string, ok: boolean, text: string): LoopTurn {
  * Messages API rejects.
  */
 export async function runToolLoop(options: RunToolLoopOptions): Promise<RunToolLoopResult> {
-  const { question, callModel, tools, ctx } = options;
+  const { question, callModel, tools, ctx, onToolCall, onToolResult } = options;
+  const newId = options.newId ?? defaultNewId;
   const maxSteps = options.maxSteps ?? 8;
   const byName = new Map(tools.map((tool) => [tool.name, tool] as const));
   const turns: LoopTurn[] = [{ role: "user", content: question }];
@@ -105,6 +119,8 @@ export async function runToolLoop(options: RunToolLoopOptions): Promise<RunToolL
     const call = extractToolCall(reply);
     if (!call) return { final: reply, steps };
     turns.push({ role: "assistant", content: reply });
+    const toolCallId = newId();
+    onToolCall?.(call.name, call.arguments, toolCallId);
 
     const tool = byName.get(call.name);
     let ok = false;
@@ -123,6 +139,7 @@ export async function runToolLoop(options: RunToolLoopOptions): Promise<RunToolL
       }
     }
     turns.push(toolResultTurn(call.name, ok, text));
+    onToolResult?.(toolCallId, ok, text);
   }
 
   return { final: "", steps };
