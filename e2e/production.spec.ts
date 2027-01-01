@@ -249,7 +249,7 @@ test("the studio builds a course through the guide, the learner validates it, an
   await panel(page).getByRole("tab", { name: "Threads" }).click();
   await ask(
     page,
-    "Build me a short course about why a single artificial neuron needs a bias term. Audience: a learner who has finished the single-neuron lab. " +
+    "Please build me a course: why a single artificial neuron needs a bias term. Audience: a learner who has finished the single-neuron lab. " +
       "When the outline is ready, stop and show it to me.",
     240_000,
   );

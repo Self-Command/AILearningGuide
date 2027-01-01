@@ -84,6 +84,8 @@ export function toolPreamble(tools: ReadonlyArray<ToolDefinition>): string {
   return [
     "You can call tools. To call one, reply with exactly:",
     '<tool_call>{"name":"<tool>","arguments":{…}}</tool_call>',
+    "A tool that fits the learner's request MUST be called rather than described or declined; answering in text when a tool applies is a failure.",
+    "Requests to build a course or lesson are not off-topic: they are exactly what the course tools are for.",
     "Available tools:",
     ...lines,
   ].join("\n");

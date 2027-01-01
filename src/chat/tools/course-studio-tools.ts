@@ -104,7 +104,9 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
   const start: ToolDefinition = {
     name: "course_start",
     description:
-      "Start building a new course from a one-paragraph brief. Runs the outline step (objectives, steps, glossary, prerequisites) and returns the outline's status. " +
+      "REQUIRED whenever the learner asks to build, create, generate, make, or start a course (or a lesson/lab) on ANY topic, even one outside the current module: " +
+      "call this tool instead of answering in text. Starts building a new course from a one-paragraph brief. " +
+      "Runs the outline step (objectives, steps, glossary, prerequisites) and returns the outline's status. " +
       "The learner must then confirm the outline with course_confirm point A before research continues. " +
       "Input: { brief: string } — the topic, optionally JSON with { topic, audience, depth, prerequisitesHint }.",
     inputSchema: z.object({ brief: z.string().min(1) }),
