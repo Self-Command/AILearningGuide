@@ -77,7 +77,7 @@ const fixtures = vi.hoisted(() => {
       note: "Adds a measured view of the route the lesson describes.",
     })),
     labSource: `import { useState } from "react";
-const LabSurface = ({ label, children }) => <section data-lab-surface={label}>{children}</section>;
+import { LabSurface } from "@app/module-sdk";
 export default function Explore() {
   const [n, setN] = useState(0);
   return <LabSurface label="Attention heatmap"><button onClick={() => setN(n + 1)}>{n}</button></LabSurface>;
@@ -124,6 +124,13 @@ vi.mock("./structured", async () => {
     }),
   };
 });
+
+/** Bundles through the same initialised engine the lab step uses, so the assertion is on the real output. */
+async function bundleLab(source: string): Promise<ReturnType<typeof import("@app/sandbox/bundler").bundleJsx>> {
+  const { bundleJsx, initBundler } = await import("@app/sandbox/bundler");
+  await initBundler();
+  return bundleJsx(source);
+}
 
 /** A `fetch` that answers only Crossref (title matches, so every reference verifies); anything else is a miss. */
 function crossrefFetch(): typeof fetch {
@@ -173,6 +180,14 @@ describe("course studio end to end", () => {
     state = await runStep("lab", state, deps);
     expect(state.statuses.lab, JSON.stringify(state.issues)).toBe("done");
     expect(state.lab?.source).toBe(fixtures.labSource);
+    // The lab imports `@app/module-sdk`, so it only bundles because the Task 6b shim is inlined
+    // in place of that import. The real `LabSurface` primitive (not a local stand-in) is what
+    // emits the `lab-surface` class alongside `data-lab-surface`, so both markers prove the
+    // full path: generated source → SDK import → shim → bundle.
+    const bundled = await bundleLab(fixtures.labSource);
+    expect("error" in bundled && bundled.error).toBe(false);
+    expect("code" in bundled && bundled.code).toContain("data-lab-surface");
+    expect("code" in bundled && bundled.code).toContain("lab-surface");
 
     state = await runStep("checkpoint", state, deps);
     expect(state.statuses.checkpoint, JSON.stringify(state.issues)).toBe("done");

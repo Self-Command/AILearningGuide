@@ -57,7 +57,6 @@ export function LabPreview({
           {status === "error" && "The lab did not compile"}
         </span>
       </header>
-      {status === "loading" && <p className="studio-lab__loading">Loading the bundling engine…</p>}
       {status === "error" && result && "error" in result && (
         <div className="studio-lab__error" role="alert">
           <pre>{result.error}</pre>
