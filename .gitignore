@@ -31,4 +31,5 @@ models/**/__pycache__/
 # Production acceptance run output (uploaded as workflow artifacts instead).
 playwright-report/
 e2e-output/
+e2e-outputs-*/
 test-results/

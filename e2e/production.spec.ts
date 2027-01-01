@@ -140,7 +140,9 @@ test("the provider list offers every preset", async ({ page }) => {
   const listbox = page.getByRole("listbox");
   await expect(listbox).toBeVisible();
   for (const name of PRESET_NAMES) {
-    await expect(listbox.getByRole("option", { name: new RegExp(`^${escapeRegExp(name)}`) })).toBeVisible();
+    // The option's accessible name is "<label><description>"; match the label node exactly so
+    // "OpenAI" does not also resolve "OpenAI-compatible".
+    await expect(listbox.getByRole("option").filter({ has: page.locator("strong", { hasText: new RegExp(`^${escapeRegExp(name)}$`) }) })).toHaveCount(1);
   }
   await expect(listbox.getByRole("option")).toHaveCount(PRESET_NAMES.length);
   await shot(page, "provider-list");
