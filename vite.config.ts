@@ -41,13 +41,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    // jsdom's realm has its own `Uint8Array` while Node's `TextEncoder` returns Node's, so
-    // `esbuild-wasm` (which the sandbox bundler imports) throws its "instanceof Uint8Array"
-    // invariant at module load — before any test's `beforeAll` can apply the fix. The setup
-    // file swaps the constructor before the first test module is imported; stage 0's
-    // `bundle.test.ts` and `lab.test.ts` keep their own (now redundant) copy so they stay
-    // runnable in isolation.
-    setupFiles: ["./vitest.setup.ts"],
   },
 });
 

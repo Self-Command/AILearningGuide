@@ -1,9 +1,26 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CourseCardInfo } from "@app/lib/course-validator/types";
-import { LabPreview } from "./LabPreview";
 
-/** jsdom's `fetch` is a stub, so the engine is handed the WASM bytes directly (the realm fix lives in `vitest.setup.ts`). */
+/**
+ * `LabPreview` imports the bundler at module scope, and esbuild-wasm checks
+ * `new TextEncoder().encode("") instanceof Uint8Array` when ITS module loads — before any
+ * `beforeAll` can run. `vi.hoisted` runs before this file's static imports are evaluated, so the
+ * swap lands first; `LabPreview` itself is then imported dynamically. (Same fix as
+ * `StudioPanel.test.tsx` and stage 0's `bundle.test.ts`.)
+ */
+const realm = vi.hoisted(() => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Uint8Array");
+  Object.defineProperty(globalThis, "Uint8Array", {
+    value: Object.getPrototypeOf(new TextEncoder().encode("")).constructor,
+    writable: true,
+    configurable: true,
+  });
+  return descriptor;
+});
+
+let LabPreview: typeof import("./LabPreview").LabPreview;
+
 beforeAll(async () => {
   const { readFile } = await import("node:fs/promises");
   const { createRequire } = await import("node:module");
@@ -13,7 +30,12 @@ beforeAll(async () => {
   const wasmBytes = await readFile(`${packageRoot}/esbuild.wasm`);
   const bundler = await import("@app/sandbox/bundler");
   bundler.setBundlerWasmModule(await WebAssembly.compile(wasmBytes));
+  ({ LabPreview } = await import("./LabPreview"));
 }, 20_000);
+
+afterAll(() => {
+  if (realm) Object.defineProperty(globalThis, "Uint8Array", realm);
+});
 
 afterEach(cleanup);
 

@@ -1,15 +1,36 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { CourseCardInfo, CourseCheckpoint } from "@app/lib/course-validator/types";
-import { validateCourse } from "@app/lib/course-validator";
 import type { Brief } from "./prompts";
-import { confirmA, confirmB, createStudioState, runStep, type StudioDeps } from "./pipeline";
-import { LESSON_HEADINGS } from "./lesson";
-import { toPackage } from "./to-package";
+import type { StudioDeps } from "./pipeline";
 import type { StudioState } from "./types";
 
-/** The lab step bundles for real; jsdom's `fetch` is a stub, so the engine gets the WASM bytes directly. */
+/**
+ * `./pipeline` imports the lab step, which imports the bundler at module scope, and esbuild-wasm
+ * checks `new TextEncoder().encode("") instanceof Uint8Array` when ITS module loads — before any
+ * `beforeAll` can run. `vi.hoisted` runs before this file's static imports are evaluated, so the
+ * swap lands first; the pipeline modules are then imported dynamically. jsdom's `fetch` is a stub,
+ * so the engine is also handed the WASM bytes directly. (Same fix as `StudioPanel.test.tsx`.)
+ */
+const realm = vi.hoisted(() => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Uint8Array");
+  Object.defineProperty(globalThis, "Uint8Array", {
+    value: Object.getPrototypeOf(new TextEncoder().encode("")).constructor,
+    writable: true,
+    configurable: true,
+  });
+  return descriptor;
+});
+
+let validateCourse: typeof import("@app/lib/course-validator").validateCourse;
+let confirmA: typeof import("./pipeline").confirmA;
+let confirmB: typeof import("./pipeline").confirmB;
+let createStudioState: typeof import("./pipeline").createStudioState;
+let runStep: typeof import("./pipeline").runStep;
+let LESSON_HEADINGS: typeof import("./lesson").LESSON_HEADINGS;
+let toPackage: typeof import("./to-package").toPackage;
+
 beforeAll(async () => {
   const { readFile } = await import("node:fs/promises");
   const { createRequire } = await import("node:module");
@@ -18,7 +39,16 @@ beforeAll(async () => {
     .replace(/[/\\]package\.json$/, "");
   const bundler = await import("@app/sandbox/bundler");
   bundler.setBundlerWasmModule(await WebAssembly.compile(await readFile(`${packageRoot}/esbuild.wasm`)));
+  ({ validateCourse } = await import("@app/lib/course-validator"));
+  const pipeline = await import("./pipeline");
+  ({ confirmA, confirmB, createStudioState, runStep } = pipeline);
+  ({ LESSON_HEADINGS } = await import("./lesson"));
+  ({ toPackage } = await import("./to-package"));
 }, 20_000);
+
+afterAll(() => {
+  if (realm) Object.defineProperty(globalThis, "Uint8Array", realm);
+});
 
 /**
  * The whole studio, end to end, with only the model and the network faked. Every step runs its
