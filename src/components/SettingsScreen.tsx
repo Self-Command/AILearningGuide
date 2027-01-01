@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { ModelPicker } from "@app/chat/ui/ModelPicker";
+import { WebSearchSettings } from "@app/chat/ui/WebSearchSettings";
 import { fontScaleForStep, useAppStore } from "@app/store/app-store";
 import { CloudModelSettings } from "./CloudModelSettings";
 import { CloudProviderSettings } from "./CloudProviderSettings";
@@ -265,6 +266,8 @@ export function SettingsScreen() {
               <ModelPicker slot="chat" />
               <ModelPicker slot="generate" />
               <ModelPicker slot="review" />
+              <SectionHeading title="Web search" description="When the composer's Web toggle is on, the guide can search the web and read pages. Pick one engine and store its key." />
+              <WebSearchSettings />
               <SectionHeading title="Reply settings" description="How long a cloud reply may be, and the instructions the topic guide follows." />
               <CloudModelSettings />
             </>

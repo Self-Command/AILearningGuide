@@ -22,28 +22,44 @@ export interface ProgressRecord {
 
 export interface SettingsSync {
   setSetting(key: string, value: unknown): Promise<void>;
+  /** Reads a mirrored setting back; `null` when absent. Web has nothing to mirror, so it always returns `null`. */
+  getSetting(key: string): Promise<unknown>;
   upsertProgress(record: ProgressRecord): Promise<void>;
 }
 
 export function webSettingsSync(): SettingsSync {
   return {
     setSetting: async () => undefined,
+    getSetting: async () => null,
     upsertProgress: async () => undefined,
   };
 }
 
-/** Mirrors the two Rust commands the app store already calls; argument shapes are a contract with `src-tauri/src/lib.rs`. */
+/** Mirrors the Rust commands the app store already calls; argument shapes are a contract with `src-tauri/src/lib.rs`. */
 export function desktopSettingsSync(invokeFn: InvokeFn): SettingsSync {
   return {
     setSetting: (key, value) =>
       invokeFn("set_setting", { key, value: JSON.stringify(value) })
         .then(() => undefined)
         .catch(() => undefined),
+    getSetting: (key) =>
+      invokeFn<string | null>("get_setting", { key })
+        .then((raw) => (raw === null || raw === undefined ? null : safeParse(raw)))
+        .catch(() => null),
     upsertProgress: (progress) =>
       invokeFn("upsert_module_progress", { progress })
         .then(() => undefined)
         .catch(() => undefined),
   };
+}
+
+/** `set_setting` stores JSON.stringify'd values; a value that is not valid JSON is returned as the raw string. */
+function safeParse(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
 }
 
 let cached: SettingsSync | undefined;
