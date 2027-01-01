@@ -173,21 +173,17 @@ describe("a compiled course passes the unmodified gates", () => {
 
   it("round-trips through the built-in adapter and the stage-1 validator with zero issues", () => {
     const roundTripped = toPackage(registered, modulesRoot);
-    // KNOWN GAP (reported to the controller): the adapter reads the WRAPPER `Explore.tsx` as the
-    // lab source, and the wrapper carries no `LabSurface` of its own — the labels live in
-    // `lab.source.ts` (imported via `?raw` so nothing generated executes at build time). The
-    // real `check-modules.mjs` therefore reports every card-info entry as `cards/orphan` for an
-    // exported course. Until the scanner learns the `?raw` delegation (as it already does for
-    // `PlannedLab`), this assertion documents the gap rather than pretending the gate passes.
+    // The adapter follows the `lab.source.ts?raw` delegation for the wrapper `Explore.tsx` (the
+    // same rule `check-modules.mjs` applies through `collectModuleLabels`), so the card scan sees
+    // the labels the exported lab really renders and the full validator reports nothing.
     const issues = validateCourse(roundTripped);
-    expect(issues.filter((issue) => issue.code !== "cards/orphan")).toEqual([]);
-    expect(issues.map((issue) => issue.code)).toEqual(["cards/orphan"]);
+    expect(issues).toEqual([]);
   });
 
-  it("would pass the card gate once the scanner follows the ?raw lab import", () => {
-    // Same package, but with the lab source the scanner WOULD see if it followed the delegation.
+  it("reads the wrapper's lab.source.ts rather than the wrapper itself", () => {
+    // The adapter's lab source for the wrapper IS the compiled `lab.source.ts`, byte for byte.
     const labSource = readBack("lab.source.ts");
-    expect(validateCourse({ ...toPackage(registered, modulesRoot), labSource })).toEqual([]);
+    expect(toPackage(registered, modulesRoot).labSource).toBe(labSource);
   });
 
   it("keeps every lesson body byte-identical to the package's markdown", () => {

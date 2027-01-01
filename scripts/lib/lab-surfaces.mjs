@@ -5,10 +5,17 @@ import path from "node:path";
  * Static discovery of the `LabSurface` cards each module renders.
  *
  * Card explanations are keyed by surface label, so both `check:modules` and the
- * card-info test need the same list of labels per module. Modules either render
- * their own Explore.tsx or delegate to the PlannedLab placeholder, so both shapes
- * are resolved here.
+ * card-info test need the same list of labels per module. A module renders its own
+ * `Explore.tsx`, or delegates its lab elsewhere; both delegations are resolved here, in
+ * the same order as `effectiveLabSource` in the validator's built-in adapter:
+ *
+ * 1. `lab.source.ts?raw` — a course exported by Stage 6 wraps its lab this way, so the
+ *    `LabSurface` labels live in `lab.source.ts` beside `Explore.tsx`.
+ * 2. `PlannedLab` — a freshly scaffolded module renders the placeholder's one card.
  */
+
+/** The wrapper a Stage 6 export emits for `Explore.tsx`; the lab is imported as a raw string. */
+const LAB_SOURCE_IMPORT = /\blab\.source\.ts\?raw\b/;
 
 /** Finds the `>` that closes an opening JSX tag, ignoring braces and arrows. */
 function openingTagEnd(source, from) {
@@ -67,8 +74,22 @@ export async function collectModuleLabels(root) {
     }
 
     const own = labSurfaceLabels(explore);
+    // A module with labels of its own is scanned as is.
+    if (own.labels.length !== 0) {
+      byModule.set(slug, own);
+      continue;
+    }
+    // A Stage 6 export renders its lab from `lab.source.ts`; scan that file for the wrapper.
+    if (LAB_SOURCE_IMPORT.test(explore)) {
+      try {
+        byModule.set(slug, labSurfaceLabels(await readFile(path.join(modulesRoot, slug, "lab.source.ts"), "utf8")));
+      } catch {
+        byModule.set(slug, own);
+      }
+      continue;
+    }
     // A module that only delegates to PlannedLab renders that placeholder's surface.
-    if (own.labels.length === 0 && /\bPlannedLab\b/.test(explore)) {
+    if (/\bPlannedLab\b/.test(explore)) {
       byModule.set(slug, plannedLabels);
     } else {
       byModule.set(slug, own);
