@@ -39,6 +39,13 @@ describe("McpSettings", () => {
   it("renders nothing on the web", () => {
     const { container } = render(<McpSettings desktop={false} />);
     expect(container.childElementCount).toBe(0);
+    expect(screen.queryByText(/MCP servers/i)).toBeNull();
+  });
+
+  it("renders its own heading on the desktop", async () => {
+    vi.mocked(settingsSync).mockReturnValue(settingStore({ mcp_servers: serversSetting([]) }) as never);
+    render(<McpSettings desktop />);
+    expect(await screen.findByRole("heading", { name: "MCP servers" })).toBeTruthy();
   });
 
   it("lists the stored servers and adds a new one", async () => {

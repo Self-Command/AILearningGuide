@@ -269,7 +269,6 @@ export function SettingsScreen() {
               <ModelPicker slot="review" />
               <SectionHeading title="Web search" description="When the composer's Web toggle is on, the guide can search the web and read pages. Pick one engine and store its key." />
               <WebSearchSettings />
-              <SectionHeading title="MCP servers" description="Desktop only. Connect a Model Context Protocol server to expose its tools to the guide." />
               <McpSettings />
               <SectionHeading title="Reply settings" description="How long a cloud reply may be, and the instructions the topic guide follows." />
               <CloudModelSettings />

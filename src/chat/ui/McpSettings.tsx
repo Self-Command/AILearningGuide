@@ -98,10 +98,15 @@ export function McpSettings({ desktop = isDesktop() }: { desktop?: boolean }) {
   };
 
   return (
-    <div className="provider-form mcp-settings">
-      {servers.length === 0 && (
-        <p>No MCP servers yet. Add one to expose its tools to the guide; every call asks for approval until you trust the server.</p>
-      )}
+    <>
+      <header className="settings-section-heading">
+        <h2>MCP servers</h2>
+        <p>Desktop only. Connect a Model Context Protocol server to expose its tools to the guide.</p>
+      </header>
+      <div className="provider-form mcp-settings">
+        {servers.length === 0 && (
+          <p>No MCP servers yet. Add one to expose its tools to the guide; every call asks for approval until you trust the server.</p>
+        )}
       {servers.map((server) => (
         <div className="mcp-settings__row" key={server.url}>
           <code>{server.url}</code>
@@ -161,7 +166,8 @@ export function McpSettings({ desktop = isDesktop() }: { desktop?: boolean }) {
           <Plus /> Add server
         </button>
       </div>
-      {status && <p className="guide-notice" role="status">{status}</p>}
-    </div>
+        {status && <p className="guide-notice" role="status">{status}</p>}
+      </div>
+    </>
   );
 }
