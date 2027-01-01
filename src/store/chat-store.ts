@@ -1,0 +1,110 @@
+import { create } from "zustand";
+import { chatRepository } from "@app/platform";
+import type { ChatRepository } from "@app/platform";
+import type { ChatMessage, ChatThread } from "@app/chat/types";
+
+export type { ChatMessage, ChatThread };
+
+/**
+ * Thread and message state for the global chat panel.
+ *
+ * Nothing here is persisted through zustand: every mutation goes through `ChatRepository`
+ * (IndexedDB on Web, SQLite on Desktop) and the store only mirrors what the repository
+ * returned. The `isOpen` toggle lives in `app-store` (`chatOpen`) because the module header's
+ * "Ask the guide" button and the sidebar already drive it.
+ */
+interface ChatState {
+  threads: ChatThread[];
+  activeThreadId: string | null;
+  /** When set, the panel is scoped to one lab: the header names it and the runtime gets its context. */
+  scopedModuleId: string | null;
+  messages: ChatMessage[];
+  /** True while a repository call is in flight, so the panel can show a loading state. */
+  loading: boolean;
+  setScoped: (moduleId: string | null) => void;
+  openThread: (id: string) => void;
+  /** Creates a thread for the scoped lab (or a general one) and makes it active. */
+  newThread: (moduleId?: string | null) => Promise<ChatThread>;
+  deleteThread: (id: string) => Promise<void>;
+  renameThread: (id: string, title: string) => Promise<void>;
+  loadThreads: () => Promise<void>;
+  loadMessages: (threadId: string) => Promise<void>;
+  setMessages: (messages: ChatMessage[]) => void;
+}
+
+let repositoryOverride: ChatRepository | null = null;
+const repository = () => repositoryOverride ?? chatRepository();
+
+/** Tests inject an in-memory repository so the store is exercised without IndexedDB or Tauri. */
+export function setChatRepositoryForTests(repo: ChatRepository | null) {
+  repositoryOverride = repo;
+}
+
+function byNewest(a: ChatThread, b: ChatThread) {
+  return b.updatedAt.localeCompare(a.updatedAt);
+}
+
+export const useChatStore = create<ChatState>()((set, get) => ({
+  threads: [],
+  activeThreadId: null,
+  scopedModuleId: null,
+  messages: [],
+  loading: false,
+
+  setScoped: (scopedModuleId) => set({ scopedModuleId }),
+
+  openThread: (id) => {
+    set({ activeThreadId: id, messages: [] });
+    void get().loadMessages(id);
+  },
+
+  newThread: async (moduleId) => {
+    const scoped = moduleId === undefined ? get().scopedModuleId : moduleId;
+    const created = await repository().createThread({
+      title: "New conversation",
+      moduleId: scoped,
+      backend: "chat",
+    });
+    set((state) => ({ threads: [created, ...state.threads.filter((t) => t.id !== created.id)], activeThreadId: created.id, messages: [] }));
+    return created;
+  },
+
+  deleteThread: async (id) => {
+    await repository().deleteThread(id);
+    set((state) => ({
+      threads: state.threads.filter((t) => t.id !== id),
+      activeThreadId: state.activeThreadId === id ? null : state.activeThreadId,
+      messages: state.activeThreadId === id ? [] : state.messages,
+    }));
+  },
+
+  renameThread: async (id, title) => {
+    await repository().renameThread(id, title);
+    set((state) => ({
+      threads: state.threads.map((t) => (t.id === id ? { ...t, title } : t)),
+    }));
+  },
+
+  loadThreads: async () => {
+    set({ loading: true });
+    try {
+      const threads = await repository().listThreads();
+      set({ threads: [...threads].sort(byNewest) });
+    } catch {
+      // A storage failure (private mode, a locked database) must not break the panel; the
+      // learner can still start a thread, which will retry the repository on write.
+      set({ threads: [] });
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  loadMessages: async (threadId) => {
+    const messages = await repository().listMessages(threadId);
+    // The active thread may have changed while the repository was reading.
+    if (get().activeThreadId !== threadId) return;
+    set({ messages });
+  },
+
+  setMessages: (messages) => set({ messages }),
+}));

@@ -1,0 +1,55 @@
+/* The global chat panel. Mirrors the old .guide-panel's geometry so the layout change is
+   invisible to the learner: a fixed-width right column that overlays the lab under 1050px. */
+.chat-panel {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, 90%);
+  border-left: 1px solid var(--line-strong);
+  background: var(--panel-solid);
+  box-shadow: -1rem 0 2.5rem rgba(20, 23, 47, 0.12);
+}
+
+.chat-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-panel__title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.chat-panel__title > svg {
+  width: 1rem;
+  flex: 0 0 auto;
+  color: var(--module-accent);
+}
+
+.chat-panel__title > strong {
+  overflow: hidden;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-panel__thread-list {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-panel__thread-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

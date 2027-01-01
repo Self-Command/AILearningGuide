@@ -8,6 +8,7 @@ import { SearchPalette } from "./components/SearchPalette";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
+import { ChatPanel } from "./chat/ui/ChatPanel";
 import { asSettingsTab } from "./search/navigate";
 import { decodeState } from "./lib/math";
 import { getLocalAiStatus, localAiAvailable } from "./lib/local-ai";
@@ -140,6 +141,7 @@ export default function App() {
         </div>
       </div>
       <SearchPalette />
+      <ChatPanel moduleTitle={(id) => modulesById.get(id)?.title ?? id} />
       <AccessibilityPopover />
       {/* After the first route is applied, so a shared link or deep link never flashes the tour. */}
       {routeReady && <Onboarding />}

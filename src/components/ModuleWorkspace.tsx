@@ -13,17 +13,9 @@ import {
   PanelRightClose,
   PanelRightOpen,
   RotateCcw,
-  Send,
-  Sparkles,
   Waypoints,
-  X,
 } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import type { LocalChatChunk } from "@app/lib/local-ai";
-import { localRuntime } from "@app/platform";
 import type { LabScene, ModuleState } from "@app/module-sdk";
 import { CardInfoProvider, checkpointQuestions } from "@app/module-sdk";
 import type { RegisteredModule } from "@app/modules/registry";
@@ -31,21 +23,14 @@ import { sceneState } from "@app/lib/lab-scenes";
 import type { LearnEntry } from "@app/lib/learn-sections";
 import { encodeState } from "@app/lib/math";
 import { useAppStore } from "@app/store/app-store";
+import { useChatStore } from "@app/store/chat-store";
 import { checkpointTally } from "@app/store/checkpoint-progress";
 import { BookmarksPanel } from "./BookmarksPanel";
 import { LabSceneBanner } from "./LabSceneBanner";
 import { LearnPanel } from "./LearnPanel";
 import { PrerequisiteBar } from "./PrerequisiteBar";
-import { GuideMarkdown } from "./GuideMarkdown";
 import { IconButton } from "./IconButton";
 import { useDismiss } from "./useDismiss";
-
-interface GuideMessage {
-  id: string;
-  role: "guide" | "user";
-  text: string;
-  pending?: boolean;
-}
 
 /** A lab scene on show, with the reader's own setup from before the first one. */
 interface ShownScene {
@@ -57,255 +42,6 @@ interface ShownScene {
 /** Below this width the Learn panel is laid over the lab instead of beside it (styles.css). */
 const LEARN_OVERLAY_QUERY = "(max-width: 1050px)";
 
-function builtInReply(module: RegisteredModule, message: string, currentStep: number) {
-  const normalized = message.toLowerCase();
-  if (normalized.includes("break") || normalized.includes("limit")) {
-    return `A useful limit to test: ${module.content ? checkpointQuestions(module)[0].explanation : module.tagline} Open the section on where it breaks in the Learn panel, then push one control to an extreme.`;
-  }
-  if (normalized.includes("what") || normalized.includes("explain")) {
-    return `${module.tagline} Right now you’re on “${module.steps[currentStep]}.” Change one control at a time and name what stayed fixed.`;
-  }
-  if (normalized.includes("try") || normalized.includes("next")) {
-    return `Try this: change the most prominent slider to each extreme, then return it to the middle. Watch which output changes smoothly and which changes abruptly.`;
-  }
-  return `Connect your question to the live experiment: “${message}” relates to ${module.title}. Compare the current output before and after one small intervention, then use the checkpoint to test your explanation.`;
-}
-
-function GuidePanel({
-  module,
-  currentStep,
-  currentState,
-}: {
-  module: RegisteredModule;
-  currentStep: number;
-  currentState: ModuleState;
-}) {
-  const setChatOpen = useAppStore((state) => state.setChatOpen);
-  const provider = useAppStore((state) => state.provider);
-  const providerModel = useAppStore((state) => state.providerModel);
-  const providerBaseUrl = useAppStore((state) => state.providerBaseUrl);
-  const maxReplyTokens = useAppStore((state) => state.maxReplyTokens);
-  const systemPrompt = useAppStore((state) => state.systemPrompt);
-  const localModelReady = useAppStore((state) => state.localModelReady);
-  const desktop = localRuntime().desktop;
-  const mode = useAppStore((state) => state.mode);
-  const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [messages, setMessages] = useState<GuideMessage[]>([
-    {
-      id: "welcome",
-      role: "guide",
-      text: `I’m scoped to ${module.title}. Ask what to notice, what to try, or where this idea breaks.`,
-    },
-  ]);
-  const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [messages]);
-
-  useEffect(() => {
-    if (!desktop) return;
-    let disposed = false;
-    let removeListener: (() => void) | undefined;
-    // stage 3: chat repository / transport — streaming stays on the Tauri event bus for now.
-    void listen<LocalChatChunk>("local-chat-chunk", ({ payload }) => {
-      setMessages((current) =>
-        current.map((message) =>
-          message.id === `${payload.requestId}-reply`
-            ? {
-                ...message,
-                text: `${message.text}${payload.content}`,
-                pending: !payload.done,
-              }
-            : message,
-        ),
-      );
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else removeListener = unlisten;
-    });
-    return () => {
-      disposed = true;
-      removeListener?.();
-    };
-  }, [desktop]);
-
-  const persistExchange = (id: string, userMessage: string, reply: string, backend: string) => {
-    if (!desktop) return;
-    const sessionId = `guide-${module.id}`;
-    // stage 3: chat repository / transport
-    void invoke("upsert_chat_session", {
-      session: {
-        id: sessionId,
-        moduleId: module.id,
-        backend,
-        title: `${module.title} guide`,
-      },
-    })
-      // stage 3: chat repository / transport
-      .then(() =>
-        invoke("append_chat_message", {
-          message: { id, sessionId, role: "user", content: userMessage },
-        }),
-      )
-      // stage 3: chat repository / transport
-      .then(() =>
-        invoke("append_chat_message", {
-          message: { id: `${id}-reply`, sessionId, role: "assistant", content: reply },
-        }),
-      )
-      .catch(() => undefined);
-  };
-
-  const finishReply = (id: string, userMessage: string, reply: string, backend: string, pending = false) => {
-    setMessages((current) =>
-      current.map((item) =>
-        item.id === `${id}-reply` ? { ...item, text: reply, pending } : item,
-      ),
-    );
-    if (!pending) persistExchange(id, userMessage, reply, backend);
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const message = input.trim();
-    if (!message) return;
-    const id = Date.now().toString();
-    const history = messages
-      .filter((item) => item.id !== "welcome" && !item.pending && item.text.trim())
-      .slice(-8)
-      .map((item) => ({
-        role: item.role === "user" ? "user" : "assistant",
-        content: item.text,
-      }));
-    const useCloud = provider !== "none" && desktop;
-    const useLocalModel = localModelReady && provider === "none" && desktop;
-    setMessages((current) => [
-      ...current,
-      { id, role: "user", text: message },
-      { id: `${id}-reply`, role: "guide", text: useCloud || useLocalModel ? "" : builtInReply(module, message, currentStep), pending: useCloud || useLocalModel },
-    ]);
-    setInput("");
-    if (inputRef.current) inputRef.current.style.height = "auto";
-
-    if (useCloud) {
-      // stage 3: chat repository / transport
-      void invoke<string>("cloud_chat", {
-        request: {
-          requestId: id,
-          provider,
-          model: providerModel || null,
-          baseUrl: providerBaseUrl || null,
-          moduleTitle: module.title,
-          mode,
-          objectives: module.objectives,
-          currentStep: module.steps[currentStep],
-          stateJson: JSON.stringify(currentState),
-          message,
-          history,
-          maxReplyTokens,
-          systemPrompt: systemPrompt || null,
-        },
-      })
-        .then((reply) => finishReply(id, message, reply, provider))
-        .catch((error) => {
-          finishReply(id, message, `The cloud guide could not answer: ${String(error)}`, `${provider}-error`);
-        });
-      return;
-    }
-
-    if (useLocalModel) {
-      void localRuntime()
-        .localChat({
-          requestId: id,
-          moduleTitle: module.title,
-          mode,
-          objectives: module.objectives,
-          currentStep: module.steps[currentStep],
-          stateJson: JSON.stringify(currentState),
-          message,
-        })
-        .then((reply) => finishReply(id, message, reply, "local"))
-        .catch((error) => {
-          finishReply(
-            id,
-            message,
-            `${builtInReply(module, message, currentStep)} Local model error: ${String(error)}`,
-            "built-in-fallback",
-          );
-        });
-      return;
-    }
-
-    persistExchange(id, message, builtInReply(module, message, currentStep), "built-in");
-  };
-
-  return (
-    <aside className="guide-panel" aria-label={`${module.title} study guide`}>
-      <div className="guide-panel__header">
-        <div><Sparkles /><span><strong>Topic guide</strong><small>{provider !== "none" ? `${provider}${providerModel ? ` · ${providerModel}` : ""}` : localModelReady ? "local model" : "built-in prompts"}</small></span></div>
-        <IconButton label="Close topic guide" onClick={() => setChatOpen(false)}><X /></IconButton>
-      </div>
-      {provider !== "none" && !desktop && (
-        <div className="guide-notice">
-          Cloud chat runs in the desktop app. This browser preview still uses built-in prompts.
-        </div>
-      )}
-      {provider === "none" && !localModelReady && (
-        <div className="guide-notice">
-          This preview uses built-in coaching prompts. Connect a model in Settings for open-ended answers.
-        </div>
-      )}
-      <div className="guide-messages">
-        {messages.map((message) => (
-          <div className={`guide-message guide-message--${message.role}`} key={message.id}>
-            <span>{message.role === "guide" ? "Guide" : "You"}</span>
-            <div className="guide-message__body">
-              {message.text ? (
-                <GuideMarkdown text={message.text} />
-              ) : message.pending ? (
-                <i className="guide-typing"><b /><b /><b /></i>
-              ) : null}
-            </div>
-          </div>
-        ))}
-        <div ref={endRef} />
-      </div>
-      <div className="guide-dock">
-        <div className="guide-suggestions">
-          {["What should I notice?", "Give me something to try", "Where does this break?"].map((suggestion) => (
-            <button type="button" key={suggestion} onClick={() => setInput(suggestion)}>{suggestion}</button>
-          ))}
-        </div>
-        <form onSubmit={submit} className="guide-composer">
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            aria-label="Ask the topic guide"
-            placeholder={`Ask about ${module.title.toLowerCase()}…`}
-            onChange={(event) => {
-              const field = event.currentTarget;
-              setInput(field.value);
-              field.style.height = "auto";
-              field.style.height = `${Math.min(field.scrollHeight, 104)}px`;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <button type="submit" aria-label="Send question" disabled={!input.trim() || messages.some((message) => message.pending)}>
-            <Send />
-          </button>
-        </form>
-      </div>
-    </aside>
-  );
-}
 
 /**
  * The lab's one-sentence summary. It sits behind a button beside the title so the header stays one
@@ -537,7 +273,14 @@ export function ModuleWorkspace({ module }: { module: RegisteredModule }) {
             className={`open-guide${aiGuideReady ? " is-ready" : ""}${store.chatOpen ? " is-open" : ""}`}
             aria-label={store.chatOpen ? "Close guide" : "Ask the guide"}
             aria-pressed={store.chatOpen}
-            onClick={() => store.setChatOpen(!store.chatOpen)}
+            onClick={() => {
+              if (store.chatOpen) {
+                store.setChatOpen(false);
+                return;
+              }
+              useChatStore.getState().setScoped(module.id);
+              store.setChatOpen(true);
+            }}
           >
             <MessageCircle /><span>{store.chatOpen ? "Close guide" : "Ask the guide"}</span>
           </button>
@@ -696,7 +439,6 @@ export function ModuleWorkspace({ module }: { module: RegisteredModule }) {
             />
           </>
         )}
-        {store.chatOpen && <GuidePanel module={module} currentStep={currentStep} currentState={currentState} />}
       </div>
 
       {toast && <ShareToast text={toast} />}

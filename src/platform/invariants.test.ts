@@ -10,9 +10,10 @@ import { describe, expect, it } from "vitest";
 
 const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const globalAllowed = new Set([path.join(src, "platform", "detect.ts"), path.join(src, "vite-env.d.ts")]);
-// Stage-3 debt: chat transport / provider config still call invoke directly until stage 3 lands.
+// Stage-3 debt: provider config (get_provider_config / test_provider_connection) still calls invoke
+// directly until the provider-config store covers those two reads. ModuleWorkspace was removed from
+// this list when its GuidePanel was retired (stage 3, Task 10).
 const invokeAllowed = new Set([
-  path.join(src, "components", "ModuleWorkspace.tsx"),
   path.join(src, "components", "CloudProviderSettings.tsx"),
 ]);
 const TAURI_CORE_IMPORT = /from\s+["']@tauri-apps\/api\/core["']/;
