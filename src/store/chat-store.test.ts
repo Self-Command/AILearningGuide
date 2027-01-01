@@ -31,6 +31,7 @@ function fakeRepository(threads: ChatThread[] = []) {
       messages.set(id, [...(messages.get(id) ?? []), message]);
     }),
     updateMessage: vi.fn(async () => undefined),
+    deleteMessage: vi.fn(async () => undefined),
   };
   return { repo, store };
 }

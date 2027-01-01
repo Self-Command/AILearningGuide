@@ -15,8 +15,12 @@ export interface ChatRuntimeDeps {
   transport: ChatTransport;
   repository: ChatRepository;
   context?: ChatContext;
-  /** Builds the request for a run; owns the model and slot lookup so the runtime stays provider-free. */
-  buildRequest: (messages: readonly ChatMessage[], abortSignal: AbortSignal) => Omit<ChatRequest, "abortSignal">;
+  /** Builds the request for a run; owns the model and slot lookup so the runtime stays provider-free.
+   *  May be async: resolving the configured model can require storage reads. */
+  buildRequest: (
+    messages: readonly ChatMessage[],
+    abortSignal: AbortSignal,
+  ) => Omit<ChatRequest, "abortSignal"> | Promise<Omit<ChatRequest, "abortSignal">>;
   isRunning: boolean;
   setIsRunning: (running: boolean) => void;
   /** Called after `onEdit` forks a new thread so the host can switch to it. */
@@ -92,8 +96,13 @@ async function startRun(
       ),
     );
 
+  const request = await deps.buildRequest(requestMessages, controller.signal);
+  if (controller.signal.aborted) {
+    deps.setIsRunning(false);
+    return;
+  }
   const handle = deps.transport.stream(
-    { ...deps.buildRequest(requestMessages, controller.signal), threadId: thread.id, abortSignal: controller.signal },
+    { ...request, threadId: thread.id, abortSignal: controller.signal },
     {
       onPart: (part) => {
         if (part.type !== "text" && part.type !== "reasoning") return;
@@ -167,11 +176,19 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
       const cut = lastUserIndex(d.messages);
       if (cut === -1) return;
       const kept = d.messages.slice(0, cut + 1);
+      // The old assistant reply after the last user message must not survive in the store, or a
+      // reload would show the stale reply next to the regenerated one. Prune it before re-sending.
+      const stale = d.messages.slice(cut + 1);
+      for (const message of stale) {
+        if (message.status === "streaming") continue;
+        await d.repository.deleteMessage(d.thread.id, message.id);
+      }
       d.setMessages(kept);
       await startRun(state, kept);
     },
     onDelete: async (messageId) => {
       const d = deps();
+      await d.repository.deleteMessage(d.thread.id, messageId);
       d.setMessages(d.messages.filter((m) => m.id !== messageId));
     },
     onEdit: async (append) => {

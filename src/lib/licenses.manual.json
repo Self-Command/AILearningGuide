@@ -49,6 +49,15 @@
       ],
       "url": "https://github.com/jakearchibald/idb"
     },
+    "@tauri-apps/plugin-opener": {
+      "displayName": "Tauri opener plugin",
+      "group": "runtime",
+      "usedFor": "Opens source links from chat messages in the system browser on the desktop build.",
+      "copyright": [
+        "Copyright (c) The Tauri Programme in the Commons Conservancy"
+      ],
+      "url": "https://github.com/tauri-apps/plugins-workspace"
+    },
     "@assistant-ui/react": {
       "displayName": "@assistant-ui/react",
       "group": "runtime",

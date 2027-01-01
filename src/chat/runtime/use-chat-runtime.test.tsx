@@ -56,6 +56,13 @@ function fakeRepository() {
       else list[index] = message;
       messages.set(message.threadId, list);
     },
+    async deleteMessage(threadId, messageId) {
+      const list = messages.get(threadId) ?? [];
+      messages.set(
+        threadId,
+        list.filter((m) => m.id !== messageId),
+      );
+    },
   };
   return { repo, threads, messages };
 }

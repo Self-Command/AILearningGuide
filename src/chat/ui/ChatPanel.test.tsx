@@ -23,6 +23,7 @@ describe("ChatPanel", () => {
       listMessages: async () => [],
       appendMessage: async () => undefined,
       updateMessage: async () => undefined,
+      deleteMessage: async () => undefined,
     } satisfies ChatRepository);
     useAppStore.setState({ chatOpen: true });
     useChatStore.setState({ threads: [], activeThreadId: null, scopedModuleId: null });
@@ -35,11 +36,11 @@ describe("ChatPanel", () => {
     expect(container.querySelector("aside")).toBeNull();
   });
 
-  it("renders the thread-list and thread-view slots", () => {
+  it("renders the thread list and, with no active thread, the start affordance", () => {
     render(<ChatPanel />);
     expect(screen.getByRole("complementary", { name: /chat/i })).toBeTruthy();
-    expect(document.querySelector('[data-chat-slot="thread-list"]')).toBeTruthy();
-    expect(document.querySelector('[data-chat-slot="thread-view"]')).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: /threads/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /start a conversation/i })).toBeTruthy();
   });
 
   it("shows a scoped header naming the lab", () => {

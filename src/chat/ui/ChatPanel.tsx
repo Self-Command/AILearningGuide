@@ -1,8 +1,11 @@
 import { MessageCircle, X } from "lucide-react";
 import { useEffect } from "react";
 import { IconButton } from "@app/components/IconButton";
+import type { ChatThread } from "@app/chat/types";
 import { useAppStore } from "@app/store/app-store";
 import { useChatStore } from "@app/store/chat-store";
+import { ThreadList } from "./ThreadList";
+import { ThreadView } from "./ThreadView";
 import "./panel.css";
 
 export interface ChatPanelProps {
@@ -13,15 +16,18 @@ export interface ChatPanelProps {
 /**
  * The global chat panel: a right-side column with a thread list above a thread view.
  *
- * This file owns only the shell — open/close, the scoped header, and the two slots. Task 11
- * fills `thread-list` and `thread-view` with the real components; until then they are
- * placeholders so the shell can be mounted and tested on every screen.
+ * This file owns only the shell — open/close, the scoped header, and the two slots. The thread
+ * list and the thread view are mounted into those slots; without an active thread the view
+ * shows an empty state and the composer starts a thread on the first message.
  */
 export function ChatPanel({ moduleTitle }: ChatPanelProps) {
   const open = useAppStore((state) => state.chatOpen);
   const setChatOpen = useAppStore((state) => state.setChatOpen);
   const scopedModuleId = useChatStore((state) => state.scopedModuleId);
   const loadThreads = useChatStore((state) => state.loadThreads);
+  const activeThreadId = useChatStore((state) => state.activeThreadId);
+  const threads = useChatStore((state) => state.threads);
+  const newThread = useChatStore((state) => state.newThread);
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +38,9 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
 
   const scopedTitle = scopedModuleId && moduleTitle ? moduleTitle(scopedModuleId) : "";
   const heading = scopedTitle ? `About ${scopedTitle}` : "Chat";
+  const active = threads.find((thread) => thread.id === activeThreadId) ?? null;
+  // A thread is needed before the view can mount a runtime; create one lazily when none is active.
+  const view: ChatThread | null = active;
 
   return (
     <>
@@ -48,8 +57,18 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
             <X />
           </IconButton>
         </header>
-        <div className="chat-panel__thread-list" data-chat-slot="thread-list" />
-        <div className="chat-panel__thread-view" data-chat-slot="thread-view" />
+      <div className="chat-panel__thread-list">
+        <ThreadList />
+      </div>
+      <div className="chat-panel__thread-view">
+        {view ? (
+          <ThreadView thread={view} />
+        ) : (
+          <button type="button" className="chat-panel__start" onClick={() => void newThread()}>
+            Start a conversation
+          </button>
+        )}
+      </div>
       </aside>
     </>
   );

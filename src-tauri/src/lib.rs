@@ -576,6 +576,23 @@ fn delete_chat_session(state: State<'_, AppState>, id: String) -> Result<(), Str
         .map_err(|error| error.to_string())
 }
 
+/// Remove one message. The chat repository calls this when the learner deletes a single
+/// message from a thread; the thread and its other messages stay.
+fn delete_chat_message_in(db: &Connection, id: &str) -> rusqlite::Result<usize> {
+    db.execute("DELETE FROM chat_messages WHERE id = ?1", params![id])
+}
+
+#[tauri::command]
+fn delete_chat_message(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| "Database lock poisoned".to_string())?;
+    delete_chat_message_in(&db, &id)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn list_local_models(state: State<'_, AppState>) -> Result<Vec<LocalModelRecord>, String> {
     let db = state
@@ -872,6 +889,7 @@ pub fn run() {
             list_chat_messages,
             list_chat_sessions,
             delete_chat_session,
+            delete_chat_message,
             list_local_models,
             upsert_local_model,
             upsert_provider_config,
@@ -1080,6 +1098,56 @@ mod tests {
             scoped.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
             ["new", "old"]
         );
+    }
+
+    #[test]
+    fn delete_chat_message_removes_only_the_named_message() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        initialize_database(&connection).unwrap();
+        upsert_chat_session_in(
+            &connection,
+            &ChatSessionRecord {
+                id: "s1".into(),
+                module_id: "attention".into(),
+                backend: "openai".into(),
+                title: "T".into(),
+                created_at: None,
+                updated_at: None,
+                model: None,
+                provider: None,
+                parent_session_id: None,
+                branch_point_message_id: None,
+            },
+        )
+        .unwrap();
+        for id in ["keep", "drop"] {
+            append_chat_message_in(
+                &mut connection,
+                &ChatMessageRecord {
+                    id: id.into(),
+                    session_id: "s1".into(),
+                    role: "user".into(),
+                    content: id.into(),
+                    created_at: None,
+                    parts_json: None,
+                    model: None,
+                    provider: None,
+                },
+            )
+            .unwrap();
+        }
+
+        assert_eq!(delete_chat_message_in(&connection, "drop").unwrap(), 1);
+        assert_eq!(delete_chat_message_in(&connection, "missing").unwrap(), 0);
+
+        let remaining: i64 = connection
+            .query_row("SELECT COUNT(*) FROM chat_messages", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(remaining, 1);
+        let left: String = connection
+            .query_row("SELECT id FROM chat_messages", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, "keep");
     }
 
     #[test]

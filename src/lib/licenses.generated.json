@@ -248,6 +248,28 @@
       "basis": "license field and LICENSE file of the installed package"
     },
     {
+      "id": "npm:@tauri-apps/plugin-opener",
+      "package": "@tauri-apps/plugin-opener",
+      "name": "Tauri opener plugin",
+      "version": "2.7.3",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Opens source links from chat messages in the system browser on the desktop build.",
+      "licence": "MIT OR Apache-2.0",
+      "textIds": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) The Tauri Programme in the Commons Conservancy"
+      ],
+      "holder": "The Tauri Programme in the Commons Conservancy",
+      "url": "https://github.com/tauri-apps/plugins-workspace",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
       "id": "npm:ai",
       "package": "ai",
       "name": "AI SDK",
@@ -4382,6 +4404,12 @@
         "@tauri-apps/api"
       ],
       "text": "SPDXVersion: SPDX-2.1\nDataLicense: CC0-1.0\nPackageName: tauri\nDataFormat: SPDXRef-1\nPackageSupplier: Organization: The Tauri Programme in the Commons Conservancy\nPackageHomePage: https://tauri.app\nPackageLicenseDeclared: Apache-2.0\nPackageLicenseDeclared: MIT\nPackageCopyrightText: 2019-2025, The Tauri Programme in the Commons Conservancy\nPackageSummary: <text>Tauri is a rust project that enables developers to make secure\nand small desktop applications using a web frontend.\n                </text>\nPackageComment: <text>The package includes the following libraries; see\nRelationship information.\n                </text>\nCreated: 2019-05-20T09:00:00Z\nPackageDownloadLocation: git://github.com/tauri-apps/tauri\nPackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git\nPackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git\nCreator: Person: Daniel Thompson-Yvetot"
+    },
+    {
+      "packages": [
+        "@tauri-apps/plugin-opener"
+      ],
+      "text": "SPDXVersion: SPDX-2.1\nDataLicense: CC0-1.0\nPackageName: tauri\nDataFormat: SPDXRef-1\nPackageSupplier: Organization: The Tauri Programme in the Commons Conservancy\nPackageHomePage: https://tauri.app\nPackageLicenseDeclared: Apache-2.0\nPackageLicenseDeclared: MIT\nPackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy\nPackageSummary: <text>Tauri is a rust project that enables developers to make secure\nand small desktop applications using a web frontend.\n                </text>\nPackageComment: <text>The package includes the following libraries; see\nRelationship information.\n                </text>\nCreated: 2019-05-20T09:00:00Z\nPackageDownloadLocation: git://github.com/tauri-apps/tauri\nPackageDownloadLocation: git+https://github.com/tauri-apps/tauri.git\nPackageDownloadLocation: git+ssh://github.com/tauri-apps/tauri.git\nCreator: Person: Daniel Thompson-Yvetot"
     },
     {
       "packages": [

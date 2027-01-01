@@ -1,0 +1,148 @@
+import { ActionBarPrimitive, MessagePrimitive, ThreadPrimitive } from "@assistant-ui/react";
+import { useMemo, useState } from "react";
+import { AssistantRuntimeProvider } from "@assistant-ui/react";
+import type { ChatMessage, ChatThread } from "@app/chat/types";
+import { ChatError } from "@app/chat/errors";
+import { useChatRuntime, type ChatContext } from "@app/chat/runtime/use-chat-runtime";
+import { buildModel } from "@app/chat/providers/registry";
+import { isDesktop, chatRepository, chatTransport, providerConfigStore, secretStore, windowChrome } from "@app/platform";
+import { useAppStore } from "@app/store/app-store";
+import { useChatStore } from "@app/store/chat-store";
+import { modulesById } from "@app/modules/registry";
+import { Composer } from "./Composer";
+import { MessageParts } from "./MessageParts";
+import "./threads.css";
+
+/** The scoped suggestions the old per-lab guide offered; generic ones for a general chat. */
+export const SCOPED_SUGGESTIONS = ["What should I notice?", "Give me something to try", "Where does this break?"] as const;
+export const GENERAL_SUGGESTIONS = ["Explain the big picture", "Quiz me on what I just read", "What should I learn next?"] as const;
+
+/** Text of a message for the action bar's copy/speak buttons. */
+export function messageText(message: ChatMessage): string {
+  return message.parts
+    .filter((part): part is Extract<ChatMessage["parts"][number], { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
+}
+
+/** The lab context the runtime sends with every message, or undefined for a general chat. */
+export function buildContext(moduleId: string | null): ChatContext | undefined {
+  if (!moduleId) return undefined;
+  const module = modulesById.get(moduleId);
+  if (!module) return undefined;
+  const app = useAppStore.getState();
+  const step = Math.min(app.progress[module.id]?.currentStep ?? 0, module.steps.length - 1);
+  return {
+    moduleTitle: module.title,
+    mode: app.mode,
+    objectives: module.objectives,
+    currentStep: module.steps[step],
+    stateJson: JSON.stringify({ ...module.initialState, ...(app.moduleStates[module.id] ?? {}) }),
+  };
+}
+
+/**
+ * Resolve the chat slot's model for a run. The desktop keychain is write-only from the app, so
+ * a desktop run whose key cannot be read back asks the learner to re-enter it in Settings; a
+ * Rust proxy that signs the request with the stored key is a stage-5 follow-up.
+ */
+export async function buildRequestFor(messages: readonly ChatMessage[]) {
+  const slots = await providerConfigStore().slotModels();
+  const slot = slots.chat;
+  if (!slot) throw new ChatError("auth", "Choose a model in Settings → AI connection before chatting.");
+  const config = await providerConfigStore().get(slot.providerId);
+  if (!config) throw new ChatError("auth", `Provider "${slot.providerId}" is not configured.`);
+  const secret = await secretStore().get(slot.providerId);
+  if (isDesktop() && !secret && configNeedsKey(slot.providerId)) {
+    throw new ChatError("auth", "Re-enter your API key in Settings → AI connection to chat from the desktop app.");
+  }
+  return {
+    threadId: "",
+    messages: [...messages],
+    moduleId: useChatStore.getState().scopedModuleId,
+    model: buildModel({ ...config, model: slot.modelId }, secret),
+    providerId: slot.providerId,
+    modelId: slot.modelId,
+  };
+}
+
+function configNeedsKey(providerId: string): boolean {
+  // Presets know whether a key is required; `compatible` and the cloud vendors do, local ones don't.
+  return !["ollama", "lmstudio"].includes(providerId);
+}
+
+function MessageBody({ message, onOpen }: { message: ChatMessage; onOpen: (url: string) => void }) {
+  return <MessageParts parts={message.parts} role={message.role} onOpen={onOpen} />;
+}
+
+/**
+ * The conversation: assistant-ui's thread primitives over our runtime, each message rendered by
+ * `MessageParts`, with copy/reload/speak on assistant messages and suggestions when empty.
+ */
+export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: React.ReactNode }) {
+  const messages = useChatStore((state) => state.messages);
+  const setMessages = useChatStore((state) => state.setMessages);
+  const openThread = useChatStore((state) => state.openThread);
+  const scopedModuleId = useChatStore((state) => state.scopedModuleId);
+  const [running, setRunning] = useState(false);
+  const context = useMemo(() => buildContext(scopedModuleId), [scopedModuleId]);
+  const open = (url: string) => void windowChrome().openExternal(url);
+
+  const runtime = useChatRuntime({
+    thread,
+    messages,
+    setMessages: (next) => setMessages([...next]),
+    transport: chatTransport(),
+    repository: chatRepository(),
+    context,
+    buildRequest: (next) => buildRequestFor(next),
+    isRunning: running,
+    setIsRunning: setRunning,
+    onThreadSwitched: (branch) => openThread(branch.id),
+  });
+
+  const suggestions = scopedModuleId ? SCOPED_SUGGESTIONS : GENERAL_SUGGESTIONS;
+  const byId = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages]);
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root className="chat-view">
+        <ThreadPrimitive.Viewport className="chat-view__viewport">
+          <ThreadPrimitive.Empty>
+            <div className="chat-view__empty">
+              <p>Ask about {scopedModuleId ? "this lab" : "what you are learning"}.</p>
+              <div className="chat-view__suggestions">
+                {suggestions.map((suggestion) => (
+                  <ThreadPrimitive.Suggestion key={suggestion} prompt={suggestion} method="replace" autoSend={false}>
+                    {suggestion}
+                  </ThreadPrimitive.Suggestion>
+                ))}
+              </div>
+            </div>
+          </ThreadPrimitive.Empty>
+          <ThreadPrimitive.Messages>
+            {({ message }) => {
+              const ours = message.id ? byId.get(message.id) : undefined;
+              if (!ours) return null;
+              const isAssistant = ours.role === "assistant";
+              return (
+                <MessagePrimitive.Root className={`chat-message chat-message--${ours.role}`}>
+                  <span className="chat-message__who">{isAssistant ? "Guide" : "You"}</span>
+                  <MessageBody message={ours} onOpen={open} />
+                  {isAssistant && ours.status !== "streaming" && (
+                    <ActionBarPrimitive.Root className="chat-message__actions">
+                      <ActionBarPrimitive.Copy />
+                      <ActionBarPrimitive.Reload />
+                      <ActionBarPrimitive.Speak />
+                    </ActionBarPrimitive.Root>
+                  )}
+                </MessagePrimitive.Root>
+              );
+            }}
+          </ThreadPrimitive.Messages>
+        </ThreadPrimitive.Viewport>
+        <Composer picker={picker} />
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
+  );
+}

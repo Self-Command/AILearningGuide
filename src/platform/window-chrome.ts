@@ -9,6 +9,7 @@
  * `isNativeMacChrome()` alone cannot express.
  */
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { isDesktop } from "./detect";
 
 /** The slice of Tauri's window API this adapter needs; tests inject a fake. */
@@ -26,6 +27,8 @@ export interface WindowChrome {
   minimize(): Promise<void>;
   close(): Promise<void>;
   isNativeMacChrome(): boolean;
+  /** Open an external http(s) link: the OS browser on desktop, a new tab on the web. */
+  openExternal(url: string): Promise<void>;
 }
 
 const MAC_PATTERN = /Mac|iPhone|iPad/;
@@ -40,6 +43,9 @@ export function webWindowChrome(): WindowChrome {
     minimize: nothing,
     close: nothing,
     isNativeMacChrome: () => false,
+    openExternal: async (url) => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    },
   };
 }
 
@@ -61,6 +67,7 @@ export function desktopWindowChrome(
     minimize: () => getWindow().minimize(),
     close: () => getWindow().close(),
     isNativeMacChrome: () => isMac,
+    openExternal: (url) => openUrl(url),
   };
 }
 

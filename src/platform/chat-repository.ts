@@ -32,6 +32,8 @@ export interface ChatRepository {
   listMessages(threadId: string): Promise<ChatMessage[]>;
   appendMessage(threadId: string, message: ChatMessage): Promise<void>;
   updateMessage(message: ChatMessage): Promise<void>;
+  /** Remove one message; a thread's history is its own, so the id is scoped by thread on Web. */
+  deleteMessage(threadId: string, messageId: string): Promise<void>;
 }
 
 const newId = () =>
@@ -174,6 +176,14 @@ export function webChatRepository(dbName = "discover-ai"): ChatRepository {
     },
     async updateMessage(message) {
       await (await db()).put("messages", message);
+    },
+    async deleteMessage(threadId, messageId) {
+      const database = await db();
+      const tx = database.transaction("messages", "readwrite");
+      const existing = await tx.store.get(messageId);
+      // Guard against deleting a message that belongs to another thread by a stale id.
+      if (existing?.threadId === threadId) await tx.store.delete(messageId);
+      await tx.done;
     },
   };
 }
@@ -319,6 +329,9 @@ export function desktopChatRepository(invokeFn: InvokeFn): ChatRepository {
     },
     async updateMessage(message) {
       await this.appendMessage(message.threadId, message);
+    },
+    async deleteMessage(_threadId, messageId) {
+      await invokeFn("delete_chat_message", { id: messageId });
     },
   };
 }
