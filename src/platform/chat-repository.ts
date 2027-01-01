@@ -68,21 +68,41 @@ interface ChatDB extends DBSchema {
     value: ChatMessage;
     indexes: { "by-thread": string };
   };
+  /** Installed user courses (Stage 5C). Added in schema version 2; see `user-course-repository.ts`. */
+  "user-courses": {
+    key: string;
+    value: import("@app/user-courses/types").StoredCourse;
+    indexes: { "by-installed": string };
+  };
 }
 
 // One open connection per database name. Tests delete the database between cases, so a closed
 // connection must be dropped from the cache rather than reused.
 const openDatabases = new Map<string, Promise<IDBPDatabase<ChatDB>>>();
 
-function openChatDb(name: string): Promise<IDBPDatabase<ChatDB>> {
+/**
+ * The one cached connection to `discover-ai`. Exported so `user-course-repository.ts` can
+ * share it (the database holds both modules' stores) instead of opening a second connection.
+ */
+export function openChatDb(name: string): Promise<IDBPDatabase<ChatDB>> {
   let pending = openDatabases.get(name);
   if (!pending) {
-    pending = openDB<ChatDB>(name, 1, {
-      upgrade(db) {
-        const threads = db.createObjectStore("threads", { keyPath: "id" });
-        threads.createIndex("by-updated", "updatedAt");
-        const messages = db.createObjectStore("messages", { keyPath: "id" });
-        messages.createIndex("by-thread", "threadId");
+    pending = openDB<ChatDB>(name, 2, {
+      upgrade(db, oldVersion) {
+        // Version 1: chat threads and messages. A database created before Stage 5C arrives
+        // here with `oldVersion === 1` and already holds both stores, so they are created
+        // only for a brand-new database.
+        if (oldVersion < 1) {
+          const threads = db.createObjectStore("threads", { keyPath: "id" });
+          threads.createIndex("by-updated", "updatedAt");
+          const messages = db.createObjectStore("messages", { keyPath: "id" });
+          messages.createIndex("by-thread", "threadId");
+        }
+        // Version 2: installed user courses, one record per course keyed by id.
+        if (oldVersion < 2) {
+          const courses = db.createObjectStore("user-courses", { keyPath: "package.id" });
+          courses.createIndex("by-installed", "installedAt");
+        }
       },
     });
     openDatabases.set(name, pending);

@@ -34,3 +34,8 @@ export type {
 } from "./chat-transport";
 export { desktopMcp, mcp, mcpCallTool, mcpListTools, webMcp, MCP_TIMEOUT_SECONDS } from "./mcp";
 export type { Mcp, McpToolInfo } from "./mcp";
+export {
+  desktopUserCourseRepository,
+  userCourseRepository,
+  webUserCourseRepository,
+} from "./user-course-repository";

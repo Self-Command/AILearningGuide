@@ -3,6 +3,7 @@ mod local_ai;
 mod mcp;
 mod search_index;
 mod speech;
+mod user_courses;
 
 use local_ai::LocalAiManager;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -911,10 +912,13 @@ pub fn run() {
             local_ai::start_local_ai,
             local_ai::stop_local_ai,
             local_ai::remove_local_ai,
-            local_ai::local_chat
-            ,
+            local_ai::local_chat,
             mcp::mcp_list_tools,
-            mcp::mcp_call_tool
+            mcp::mcp_call_tool,
+            user_courses::user_course_list,
+            user_courses::user_course_read,
+            user_courses::user_course_write,
+            user_courses::user_course_delete
         ])
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
