@@ -385,3 +385,18 @@ Paths are module-relative and cannot leave the folder. Validation fails if a dec
 - The checkpoint has one unambiguous answer and explanatory feedback.
 - 200% text and reduced motion remain usable.
 - `npm run check` passes.
+
+## Building a lab with the AI
+
+The guide's **Studio** tab builds a lab from a description, through the same rules this document describes. It is a second way to reach the same files, not a shortcut around the checks.
+
+The pipeline runs in five steps with two places where you decide: it writes an outline (title, objectives, prerequisites chosen from the existing labs, glossary, steps) and waits for you to confirm it; it checks every reference against Crossref, Semantic Scholar and OpenAlex and marks the ones it could not verify instead of dropping them; it writes each reading level one section at a time and holds every section to that mode's readability band; it writes the interactive as React source that runs inside the sandbox; and it writes a checkpoint that covers every objective. The finished course is validated with the same `CoursePackage` rules the built-ins pass (`src/lib/course-validator/`), and `npm run check` would reject anything it rejects.
+
+A course you confirm is installed under **My courses**: it opens, reads, plays and completes like a built-in lab, and it is searchable. Its id is `user-<slug>` and its order starts at 1000, so it never collides with a built-in.
+
+When a generated course is good enough to ship, **Settings → My courses → Export as source** compiles it into a real `src/modules/<slug>/` folder: `module.ts` in the canonical field order, the three MDX lessons with `objectives` and `terms` frontmatter, `card-info.ts`, an empty `scenes.ts`, `assets.json`, and an `Explore.tsx` that imports the lab source with `?raw` and renders it through the sandbox. The compiled files pass `check-modules` unchanged — a round-trip test re-reads them with the same regexes the checker uses. You assign the `order` and the group; the exporter writes a `NEXT_STEPS.md` beside the folder. A learner's progress for the user course does not move to the built-in.
+
+Two rules still apply to a generated lab and are not relaxed:
+
+- The interactive is data, not code the host runs. `Explore.tsx` imports `lab.source.ts` with `?raw`; only the sandbox executes it, and the module SDK is reached through the vendored shim, never through a static import of generated TSX.
+- `card-info.ts` must explain every `<LabSurface label="…">` in `lab.source.ts`. The scanners read the wrapper's `lab.source.ts` the same way they read the `PlannedLab` placeholder, so a label without an explanation fails `check:modules` exactly as it would for a hand-written lab.

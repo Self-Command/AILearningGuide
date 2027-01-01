@@ -158,3 +158,47 @@ recompute weights inside a memo. The full pipeline is covered by
 - Hydrate the Zustand store from SQLite at startup and keep browser persistence only under web development.
 - Add content-level MDX imports for the shared formula and data-table components.
 - Add provenance and quality gates for each additional published teaching asset.
+
+## Platform adapters
+
+`src/platform/` is the one seam between app code and the Tauri runtime. It is the only folder that reads `window.__TAURI_INTERNALS__` (`detect.ts`) or imports `@tauri-apps/api/core`; `src/platform/invariants.test.ts` enforces both rules with a grep over `src/`. Each capability is a small interface with a Web and a Desktop implementation, returned by a memoised getter:
+
+| Interface | Web | Desktop |
+|---|---|---|
+| `SecretStore` | `localStorage` (`secret:<provider>`) | keychain (`set_provider_secret` / `has_provider_secret` / `delete_provider_secret`) |
+| `SettingsSync` | no-op (zustand persist covers it) | SQLite `settings` |
+| `LocalRuntime` | no local model; Web Speech; bundled search | `local_ai_*`, `speak_text`, `search_content` |
+| `WindowChrome` | inert | `@tauri-apps/api/window` |
+| `ChatRepository` / `UserCourseRepository` | IndexedDB (`idb`) | Rust commands over SQLite / `app_data_dir/courses/<id>/` |
+| `ChatTransport` | AI SDK `streamText` in the browser | proxy to `cloud_chat` / `local_chat` |
+| `WebTools` / MCP | direct `fetch` / none | direct `fetch` / `rmcp` |
+
+New platform-specific code goes under `src/platform/`; nothing in `src/chat`, `src/course-studio`, or `src/user-courses` may import Tauri directly.
+
+## Chat
+
+`src/chat/` is the chat product. `ui/` renders assistant-ui primitives over the app's CSS variables: a thread list (rename, delete, branches folded under their parent), a thread view, a composer (Enter sends, Shift+Enter breaks, a Web toggle), message parts (markdown, collapsible reasoning, tool-call cards with an approval prompt, source cards), and a model picker. `runtime/use-chat-runtime.ts` wires `useExternalStoreRuntime` to a `ChatTransport` and persists through a `ChatRepository`; `store/chat-store.ts` holds threads and the panel tab.
+
+`providers/` holds the twelve provider presets, the AI SDK model registry (`buildModel`), model discovery (`listModels` normalises OpenAI, Anthropic, Google and OpenRouter responses), and capability probing (`probeCapabilities` records whether a model accepts tools and which structured-output rung it supports). `platform/chat-transport.ts` streams on both platforms: the Web transport calls `streamText` with `stopWhen: isStepCount(8)`; the Desktop transport cannot pass tools to Rust, so `tools/loop.ts` runs a text-protocol loop in TypeScript — it parses `<tool_call>` blocks, executes the tool, and feeds `<tool_result>` back as its own user turn (never two adjacent user turns).
+
+`tools/` registers `web_search`, `read_url`, `search_course`, `open_module`, `get_current_lab_state`, the course-studio tools, and Desktop MCP tools (namespaced `mcp_<host>_<tool>`). `registry.ts` gates them: web tools only when the Web toggle is on, course tools only when a lab is in scope, unknown names pass through. `needsApproval` tools never execute before the user approves, on either transport.
+
+## Course studio
+
+`src/course-studio/` turns a description into a validated `CoursePackage`. `pipeline.ts` is a five-step state machine — outline, research, content, lab, checkpoint — with two human confirmation points (the outline, and the finished course). Each step calls `generateStructured` (`structured.ts`), which tries the structured-output rungs `strict → schema → json-object → none` and repairs a bad reply by feeding the Zod issues back to the model. The content step writes one section at a time and gates each on the section's own readability (`measure` from `scripts/readability.mjs`); the course-level `validateCourse` runs once, after the checkpoint step, before the second confirmation. References are verified through Crossref, Semantic Scholar and OpenAlex and marked, never deleted. The lab is React source that `bundleJsx` compiles and `CoursewareFrame` runs inside the sandbox; `src/sandbox/vendor/module-sdk.production.js` is the shim that lets generated labs use the module SDK's primitives. `store/course-studio-store.ts` holds the studio state and is not persisted.
+
+## User courses
+
+`src/user-courses/` installs a validated package as a real course. `install.ts` runs `validateCourse`, rejects a slug that collides with a built-in or another user course, assigns `id: "user-<slug>"`, `order: 1000 + n`, `group: "mine"`, writes through a `UserCourseRepository`, and indexes it for search; `uninstall.ts` cascades progress, bookmarks, reading positions, chat threads, the search index and the folder. `registry-merge.ts` merges installed courses into the module registry **additively**: `registry.ts` keeps its build-time `import.meta.glob` for the built-ins untouched, exports `modules` through a `let`, and `refreshModules()` rebuilds the array and the two lookup Maps (ESM named imports are live bindings, so consumers see the change; `ConnectionsScreen` memoises on `modulesVersion`). `main.tsx` awaits `hydrateUserCourses()` before rendering, and a failed hydration starts the app with no user courses rather than crashing. `search.ts` produces documents in the same shape as the packaged index (Desktop keeps them in a separate FTS5 file; the Web client merges in memory). `transfer.ts` is the course zip (import validates before writing anything); `compile/` is the export-as-source compiler and its round-trip test.
+
+## Sandbox
+
+`src/sandbox/` runs AI-generated lab code without ever executing it in the host page. `CoursewareFrame` mounts a double `srcdoc` iframe (`sandbox="allow-scripts"`, never `allow-same-origin`): the outer wrapper is ours and its CSP `frame-src 'none'` blocks navigation; the inner document carries `INNER_CSP` with `connect-src 'none'` and talks to the host only over a `MessageChannel` RPC with a capability allow-list (`protocol.ts`). `bundler.ts` lazy-loads esbuild-wasm and compiles JSX with an import allow-list (`react`, `@app/module-sdk`, and the vendored SDK shim). A heartbeat watchdog rebuilds a frame that stops responding; a `SharedWorker` supervisor covers the case where the page's own thread is blocked. `docs/SANDBOX_SPIKE.md` records how each browser was verified.
+
+## Course validation
+
+`src/lib/course-validator/` is the single set of rules a course must pass, shared by the 62 built-ins and every generated course. `structure.ts`, `lesson.ts`, `cards.ts` and `checkpoint.ts` are pure functions over a `CoursePackage`; `builtin-adapter.ts` turns a module folder into one (scanning `Explore.tsx`, a `lab.source.ts?raw` wrapper, or the `PlannedLab` placeholder for `LabSurface` labels); `equivalence.test.ts` proves the rules agree with `scripts/check-modules.mjs` on every built-in course. `scripts/check-modules.mjs` still reads source with regexes — those live in `scripts/lib/module-source.mjs` so the export-as-source compiler can emit files the same regexes accept, and its round-trip test re-reads them with the same code.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request. The frontend job (Ubuntu) runs every static check and the test suite; three upstream test files that assert platform-specific numbers run as an informational step. The Rust job (Windows) runs `cargo test --lib`, which needs the MSVC toolchain that the release workflow's runner already has. The release workflow is unchanged: it builds installers on a tag.

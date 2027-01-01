@@ -83,7 +83,10 @@ The 62 labs are split into seven groups. You can go in order or jump to whatever
 - **Checkpoints.** Short quizzes at the end of each lab to check what stuck.
 - **Progress and bookmarks.** Your progress is saved, and the Learn panel remembers where you stopped reading in each lab. Bookmark any section to come back to it later, or copy a link that opens the lab exactly as you left it.
 - **Search everything.** Press `Cmd+K` on Mac or `Ctrl+K` on Windows and Linux to search labs, lessons, glossary terms, and settings.
-- **Optional AI guide.** Ask questions about the lab you're on. Use a small model that runs on your computer, or connect your own OpenAI, Anthropic, or Google key. This is completely optional. Everything else works without it.
+- **AI guide with threads, tools, and sources.** A full chat panel, not a popover: threads you can rename, branch, and revisit; streaming replies you can stop or retry; tool calls shown as cards; and answers that cite the web pages they came from. It can search the web, read a page, search this guide, and open a lab for you. Any provider works — pick one of the presets or point it at any OpenAI-compatible endpoint — and the model list is fetched for you. On the desktop app you can also run a small model locally or connect Model Context Protocol servers.
+- **Course studio.** Describe a course in the chat panel and the AI builds it through the same rules the built-in labs follow: an outline you confirm, references checked against Crossref, Semantic Scholar and OpenAlex, lessons written at each reading level, an interactive lab that runs in the sandbox, and a checkpoint. Every step is validated; nothing is installed until it passes the same checks a hand-written lab must pass.
+- **My courses.** A validated course becomes a real lab you can open, read, play, complete, bookmark, and search — listed under "My courses", exportable and importable as a zip, and removable with its progress.
+- **Export as source.** A good AI-built course can be compiled into real `src/modules/<slug>/` files that pass `npm run check` unchanged, so it can become a built-in lab in the next release.
 - **Built to be easy on everyone.** Light and dark themes, seven text sizes, high contrast, color-blind friendly palettes, reduced motion, keyboard support, and read-aloud.
 - **Private and offline.** No account and no tracking. Lessons work without the internet, and your data stays on your computer.
 
@@ -151,9 +154,11 @@ You'll find the result in `src-tauri/target/release/bundle/`.
 Open **Settings** in the desktop app.
 
 - **Local model.** One click downloads a small open model (Qwen3.5 2B, about 1.3 GB) and the llama.cpp engine to run it. Both files are checked before they run. After that the guide works fully offline and nothing you type leaves your computer.
-- **Cloud providers.** Add your own OpenAI, Anthropic, or Google API key if you prefer a bigger model. Keys are saved in your system's keychain, not in a file.
+- **AI connection.** Pick a provider — OpenAI, Anthropic, Google, OpenRouter, DeepSeek, Groq, Together, Mistral, xAI, Ollama, LM Studio, or any OpenAI-compatible endpoint — enter a key if it needs one, and the model list is fetched for you. Three slots let you use different models for chat, course generation, and review. On the desktop app keys live in your system's keychain; in the browser they stay in this browser's local storage, which the settings page says out loud.
+- **Web search.** Add a Tavily, Brave, Exa, or SearXNG key and the guide can search the web and read pages, citing what it used.
+- **MCP servers** (desktop app only). Connect Model Context Protocol servers; their tools appear in the chat with an approval prompt.
 
-Once it's set up, click **Ask the guide** in any lab. The guide knows which lab you're on and what you're looking at.
+Once it's set up, open the guide from any lab — it knows which lab you're on and what you're looking at — or from the learning map for general questions. The **Studio** tab in the panel is where you build a course; **Settings → My courses** is where you install, export, or remove one.
 
 ## For developers
 
@@ -166,9 +171,15 @@ src/
   module-sdk/      shared building blocks the labs use (charts, the tiny trainable model)
   model-runtime/   runs the small ONNX models in a background worker
   store/           saved settings, progress, and bookmarks
+  chat/            the chat panel: threads, composer, message parts, tools, providers
+  course-studio/   the course pipeline: outline, research, content, lab, checkpoint, the studio UI
+  user-courses/    install, registry merge, search, cascade, zip transfer, export-as-source
+  sandbox/         the double-iframe sandbox that runs AI-generated labs
+  platform/        the one seam between app code and the Tauri runtime (Web and Desktop adapters)
+  lib/course-validator/  the rules a course must pass, shared by built-ins and generated courses
 src-tauri/         the desktop side (Rust): database, keychain, local AI setup
 models/            Python scripts that train and export the small teaching models
-scripts/           checks, search index builder, and the new lab generator
+scripts/           checks, search index builder, the new lab generator, and the course exporter
 docs/              how the app is built and how labs and lessons are written
 docs/screenshots/  images used in this README
 ```
@@ -182,6 +193,8 @@ cd src-tauri && cargo test
 
 `npm run check` checks every lab's files and content, the reading level of the Simple and Plain lessons, the search index, the license list, the model files, types, and the tests. It needs `python3` for the model file check.
 
+A GitHub Actions workflow runs both suites on every push and pull request: the frontend checks and tests on Ubuntu, and `cargo test` on a Windows runner (the Rust tests need the MSVC toolchain). Three upstream test files assert numbers that only hold on the original author's machine; they run as an informational step so they never hide a real regression.
+
 ### Add a new lab
 
 ```sh
@@ -191,6 +204,8 @@ npm run check:modules
 
 This creates a new folder in `src/modules/` with everything a lab needs. The app finds it on its own, so you don't have to register it anywhere. Read [MODULE_AUTHORING.md](docs/MODULE_AUTHORING.md) for how labs work and [CONTENT_STYLE_GUIDE.md](docs/CONTENT_STYLE_GUIDE.md) for how the lessons are written.
 
+Or build one with the AI: open the guide's **Studio** tab, describe the course, confirm the outline, and install it under "My courses". When it is good enough to ship, **Settings → My courses → Export as source** writes the same files `new:module` would, in the shape `check:modules` requires. [EXPORTING_A_COURSE.md](docs/EXPORTING_A_COURSE.md) has the procedure.
+
 ### Retrain the teaching models
 
 You don't need to do this to run the app. The trained models are already included. If you want to rebuild them yourself, see [models/README.md](models/README.md) and [models/MODEL_CARD.md](models/MODEL_CARD.md).
@@ -198,6 +213,7 @@ You don't need to do this to run the app. The trained models are already include
 ### More details
 
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the pieces fit together.
+[SANDBOX_SPIKE.md](docs/SANDBOX_SPIKE.md) records how the sandbox that runs AI-generated labs was verified in each browser.
 
 ### Built with
 
