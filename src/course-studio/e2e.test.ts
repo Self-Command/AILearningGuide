@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { CourseCardInfo, CourseCheckpoint } from "@app/lib/course-validator/types";
@@ -6,23 +6,9 @@ import type { Brief } from "./prompts";
 import type { StudioDeps } from "./pipeline";
 import type { StudioState } from "./types";
 
-/**
- * `./pipeline` imports the lab step, which imports the bundler at module scope, and esbuild-wasm
- * checks `new TextEncoder().encode("") instanceof Uint8Array` when ITS module loads — before any
- * `beforeAll` can run. `vi.hoisted` runs before this file's static imports are evaluated, so the
- * swap lands first; the pipeline modules are then imported dynamically. jsdom's `fetch` is a stub,
- * so the engine is also handed the WASM bytes directly. (Same fix as `StudioPanel.test.tsx`.)
- */
-const realm = vi.hoisted(() => {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Uint8Array");
-  Object.defineProperty(globalThis, "Uint8Array", {
-    value: Object.getPrototypeOf(new TextEncoder().encode("")).constructor,
-    writable: true,
-    configurable: true,
-  });
-  return descriptor;
-});
-
+// The pipeline modules are imported dynamically and the bundler lazy-loads esbuild-wasm inside
+// `initBundler()`, so its realm check runs only when a bundle is actually built; jsdom's `fetch`
+// is a stub, so the engine is handed the WASM bytes directly in `beforeAll`.
 let validateCourse: typeof import("@app/lib/course-validator").validateCourse;
 let confirmA: typeof import("./pipeline").confirmA;
 let confirmB: typeof import("./pipeline").confirmB;
@@ -45,10 +31,6 @@ beforeAll(async () => {
   ({ LESSON_HEADINGS } = await import("./lesson"));
   ({ toPackage } = await import("./to-package"));
 }, 20_000);
-
-afterAll(() => {
-  if (realm) Object.defineProperty(globalThis, "Uint8Array", realm);
-});
 
 /**
  * The whole studio, end to end, with only the model and the network faked. Every step runs its

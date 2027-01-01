@@ -1,16 +1,15 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { CourseCardInfo } from "@app/lib/course-validator/types";
 import type { StudioState } from "../types";
 
 /**
- * The real `bundleJsx` runs under jsdom only with the realm fix stage 0's `bundle.test.ts` uses:
- * jsdom's `Uint8Array` is a different realm from Node's `TextEncoder`, and jsdom's `fetch` is a
- * stub, so the WASM bytes are handed to the engine directly.
+ * The real `bundleJsx` runs under jsdom because the bundler lazy-loads esbuild-wasm inside
+ * `initBundler()` (its realm check runs only when a bundle is actually built), and jsdom's
+ * `fetch` is a stub, so the WASM bytes are handed to the engine directly.
  */
 let bundleJsx: typeof import("@app/sandbox/bundler").bundleJsx;
 let initBundler: typeof import("@app/sandbox/bundler").initBundler;
-let realmUint8Array: PropertyDescriptor | undefined;
 
 async function loadBundler(): Promise<void> {
   const { readFile } = await import("node:fs/promises");
@@ -19,12 +18,6 @@ async function loadBundler(): Promise<void> {
     .resolve("esbuild-wasm/package.json")
     .replace(/[/\\]package\.json$/, "");
   const wasmBytes = await readFile(`${packageRoot}/esbuild.wasm`);
-  realmUint8Array = Object.getOwnPropertyDescriptor(globalThis, "Uint8Array");
-  Object.defineProperty(globalThis, "Uint8Array", {
-    value: Object.getPrototypeOf(new TextEncoder().encode("")).constructor,
-    writable: true,
-    configurable: true,
-  });
   const bundler = await import("@app/sandbox/bundler");
   bundler.setBundlerWasmModule(await WebAssembly.compile(wasmBytes));
   ({ bundleJsx, initBundler } = bundler);
@@ -129,9 +122,6 @@ describe("runLab", () => {
     await loadBundler();
     await initBundler();
   }, 20_000);
-  afterAll(() => {
-    if (realmUint8Array) Object.defineProperty(globalThis, "Uint8Array", realmUint8Array);
-  });
 
   it("reports a missing card-info entry, then accepts the repair", async () => {
     const { runLab } = await import("./lab");

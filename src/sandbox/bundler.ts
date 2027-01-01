@@ -2,7 +2,16 @@
 // and there rejects `wasmURL`) and the real browser run the identical code path. The package
 // has no `exports` map, so the file is addressed directly; its `.d.ts` sits beside it.
 // Re-verify this path (and the `.d.ts` beside it) whenever esbuild-wasm is upgraded.
-import * as esbuild from "esbuild-wasm/lib/browser.js";
+//
+// It is loaded LAZILY inside `initBundler()`, not imported at the top level: evaluating the
+// module runs a realm invariant (`new TextEncoder().encode("") instanceof Uint8Array`) that
+// is false under Vitest's jsdom the moment the module is evaluated. A static import would
+// make every test that merely renders a component holding a `CoursewareFrame` fail at module
+// load, even when nothing is ever bundled. Loading on first use confines the check to the
+// one call that actually needs the engine.
+type Esbuild = typeof import("esbuild-wasm/lib/browser.js");
+// Type-only: erased at runtime, so it does not trigger the realm check described above.
+import type { Plugin as EsbuildPlugin } from "esbuild-wasm";
 import wasmUrl from "esbuild-wasm/esbuild.wasm?url";
 // The React modules a course may use, vendored as source text so the bundle can be
 // self-contained. The sandbox frame has no require and may fetch nothing (its CSP
@@ -55,7 +64,7 @@ const VENDORED: ReadonlyMap<string, string> = new Map([
  * SDK shim, and reports anything else as an error, so the bundle is self-contained and cannot
  * reach the network.
  */
-function vendoredPlugin(): esbuild.Plugin {
+function vendoredPlugin(esbuild: Esbuild): EsbuildPlugin {
   return {
     name: "vendored-react-and-sdk",
     setup(build) {
@@ -110,6 +119,7 @@ function referencedModules(source: string): string[] {
 
 let initialized: Promise<void> | null = null;
 let precompiledWasm: WebAssembly.Module | null = null;
+let esbuildModule: Esbuild | null = null;
 
 /**
  * Hands the engine a pre-compiled WASM module instead of letting it fetch the asset URL.
@@ -120,18 +130,50 @@ export function setBundlerWasmModule(wasmModule: WebAssembly.Module): void {
   precompiledWasm = wasmModule;
 }
 
+/**
+ * Evaluates `body()` with Node's `Uint8Array` installed as the global, then restores the
+ * previous one. esbuild-wasm's module evaluates a realm invariant
+ * (`new TextEncoder().encode("") instanceof Uint8Array`) the moment it is imported, and jsdom
+ * (Vitest) keeps its own `Uint8Array` in a different realm from Node's `TextEncoder`, so the
+ * check is false there. Confining the swap to this one call keeps every other test's realm
+ * untouched — a worker-wide swap (the earlier `vitest.setup.ts` approach) misaligned the ONNX
+ * asset tests' typed arrays. Browsers have a single realm and are unaffected either way.
+ */
+async function withNodeUint8Array<T>(body: () => Promise<T>): Promise<T> {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "Uint8Array");
+  Object.defineProperty(globalThis, "Uint8Array", {
+    value: Object.getPrototypeOf(new TextEncoder().encode("")).constructor,
+    writable: true,
+    configurable: true,
+  });
+  try {
+    return await body();
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "Uint8Array", previous);
+    else delete (globalThis as { Uint8Array?: unknown }).Uint8Array;
+  }
+}
+
 /** Loads the esbuild WASM engine once; later calls return the same promise. */
 export function initBundler(): Promise<void> {
   if (!initialized) {
-    initialized = esbuild
-      .initialize(
+    initialized = withNodeUint8Array(async () => {
+      const module = (await import("esbuild-wasm/lib/browser.js")) as Esbuild;
+      esbuildModule = module;
+      await module.initialize(
         precompiledWasm
           ? { wasmModule: precompiledWasm, worker: false }
           : { wasmURL: wasmUrl, worker: false },
-      )
-      .then(() => undefined);
+      );
+    });
   }
   return initialized;
+}
+
+/** The engine loaded by `initBundler()`; throws if bundling was attempted before initialisation. */
+function engine(): Esbuild {
+  if (!esbuildModule) throw new Error("initBundler() must complete before bundleJsx().");
+  return esbuildModule;
 }
 
 /**
@@ -149,8 +191,12 @@ export async function bundleJsx(
     }
   }
   await initBundler();
-  try {
-    const result = await esbuild.build({
+  // The engine's Go↔JS bridge checks `instanceof Uint8Array` on every buffer it copies, so the
+  // whole build — not only the module load — must run under the Node realm (see withNodeUint8Array).
+  return withNodeUint8Array(async () => {
+    try {
+      const esbuild = engine();
+      const result = await esbuild.build({
       stdin: {
         contents: source,
         loader: "jsx",
@@ -163,19 +209,20 @@ export async function bundleJsx(
       jsx: "automatic",
       target: "es2022",
       write: false,
-      plugins: [vendoredPlugin()],
+      plugins: [vendoredPlugin(esbuild)],
       logLevel: "silent",
     });
-    return { code: result.outputFiles[0]?.text ?? "" };
-  } catch (error) {
-    const failure = error as { errors?: Array<{ text?: string; location?: { line?: number; column?: number } }> };
-    const located = (issue: { text?: string; location?: { line?: number; column?: number } }) => {
-      const where = issue.location && issue.location.line !== undefined && issue.location.column !== undefined
-        ? `${issue.location.line}:${issue.location.column}: `
-        : "";
-      return `${where}${issue.text ?? ""}`.trim();
-    };
-    const messages = (failure.errors ?? []).slice(0, 3).map(located).filter(Boolean);
-    return { error: messages.length ? messages.join("\n") : String(error) };
-  }
+      return { code: result.outputFiles[0]?.text ?? "" };
+    } catch (error) {
+      const failure = error as { errors?: Array<{ text?: string; location?: { line?: number; column?: number } }> };
+      const located = (issue: { text?: string; location?: { line?: number; column?: number } }) => {
+        const where = issue.location && issue.location.line !== undefined && issue.location.column !== undefined
+          ? `${issue.location.line}:${issue.location.column}: `
+          : "";
+        return `${where}${issue.text ?? ""}`.trim();
+      };
+      const messages = (failure.errors ?? []).slice(0, 3).map(located).filter(Boolean);
+      return { error: messages.length ? messages.join("\n") : String(error) };
+    }
+  });
 }
