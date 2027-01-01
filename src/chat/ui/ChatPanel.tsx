@@ -28,6 +28,8 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
   const activeThreadId = useChatStore((state) => state.activeThreadId);
   const threads = useChatStore((state) => state.threads);
   const newThread = useChatStore((state) => state.newThread);
+  const migrationNotice = useChatStore((state) => state.chatMigrationNotice);
+  const dismissMigrationNotice = useChatStore((state) => state.dismissMigrationNotice);
 
   useEffect(() => {
     if (!open) return;
@@ -57,6 +59,14 @@ export function ChatPanel({ moduleTitle }: ChatPanelProps) {
             <X />
           </IconButton>
         </header>
+      {migrationNotice && (
+        <div className="chat-panel__notice" role="status">
+          <span>{migrationNotice}</span>
+          <IconButton label="Dismiss import notice" onClick={dismissMigrationNotice}>
+            <X />
+          </IconButton>
+        </div>
+      )}
       <div className="chat-panel__thread-list">
         <ThreadList />
       </div>

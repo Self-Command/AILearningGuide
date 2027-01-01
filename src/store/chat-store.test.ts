@@ -32,13 +32,37 @@ function fakeRepository(threads: ChatThread[] = []) {
     }),
     updateMessage: vi.fn(async () => undefined),
     deleteMessage: vi.fn(async () => undefined),
+    updateThread: vi.fn(async (id, patch) => {
+      const current = store.get(id);
+      if (current) store.set(id, { ...current, ...patch });
+    }),
   };
   return { repo, store };
 }
 
 describe("chat store", () => {
   beforeEach(() => {
-    useChatStore.setState({ threads: [], activeThreadId: null, scopedModuleId: null, messages: [] });
+    useChatStore.setState({ threads: [], activeThreadId: null, scopedModuleId: null, messages: [], chatMigrationNotice: null });
+  });
+
+  it("loadThreads imports legacy guide sessions once and surfaces the count", async () => {
+    const legacy: ChatThread = { ...thread("guide-module-08-attention", "Attention guide", "module-08-attention"), backend: "built-in" };
+    const { repo, store } = fakeRepository([legacy]);
+    setChatRepositoryForTests(repo);
+    await useChatStore.getState().loadThreads();
+    expect(store.get("guide-module-08-attention")).toMatchObject({ backend: "legacy:built-in", title: "Attention guide" });
+    expect(useChatStore.getState().chatMigrationNotice).toBe("Imported 1 earlier conversation");
+    // Second load: nothing left to migrate, the notice is not re-raised.
+    useChatStore.getState().dismissMigrationNotice();
+    await useChatStore.getState().loadThreads();
+    expect(repo.updateThread).toHaveBeenCalledTimes(1);
+    expect(useChatStore.getState().chatMigrationNotice).toBeNull();
+  });
+
+  it("leaves the notice null when there is nothing to import", async () => {
+    setChatRepositoryForTests(fakeRepository([thread("t1", "New conversation")]).repo);
+    await useChatStore.getState().loadThreads();
+    expect(useChatStore.getState().chatMigrationNotice).toBeNull();
   });
 
   it("newThread creates, persists and activates a thread", async () => {

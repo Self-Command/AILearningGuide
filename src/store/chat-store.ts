@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { chatRepository } from "@app/platform";
 import type { ChatRepository } from "@app/platform";
 import type { ChatMessage, ChatThread } from "@app/chat/types";
+import { migrateLegacyGuideSessions } from "@app/chat/migrate-legacy";
+import { modules } from "@app/modules/registry";
 
 export type { ChatMessage, ChatThread };
 
@@ -21,6 +23,8 @@ interface ChatState {
   messages: ChatMessage[];
   /** True while a repository call is in flight, so the panel can show a loading state. */
   loading: boolean;
+  /** "Imported N earlier conversations" once after a legacy migration found rows; null otherwise. */
+  chatMigrationNotice: string | null;
   setScoped: (moduleId: string | null) => void;
   openThread: (id: string) => void;
   /** Creates a thread for the scoped lab (or a general one) and makes it active. */
@@ -30,6 +34,7 @@ interface ChatState {
   loadThreads: () => Promise<void>;
   loadMessages: (threadId: string) => Promise<void>;
   setMessages: (messages: ChatMessage[]) => void;
+  dismissMigrationNotice: () => void;
 }
 
 let repositoryOverride: ChatRepository | null = null;
@@ -50,6 +55,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   scopedModuleId: null,
   messages: [],
   loading: false,
+  chatMigrationNotice: null,
 
   setScoped: (scopedModuleId) => set({ scopedModuleId }),
 
@@ -88,6 +94,13 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   loadThreads: async () => {
     set({ loading: true });
     try {
+      // One-time import of the old per-lab `guide-*` sessions (Desktop only in practice; Web
+      // returns 0). Runs before hydrating so the migrated rows are part of the list below.
+      const imported = await migrateLegacyGuideSessions(
+        repository(),
+        modules.map((module) => ({ id: module.id, title: module.title })),
+      );
+      if (imported > 0) set({ chatMigrationNotice: `Imported ${imported} earlier conversation${imported === 1 ? "" : "s"}` });
       const threads = await repository().listThreads();
       set({ threads: [...threads].sort(byNewest) });
     } catch {
@@ -113,4 +126,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 
   setMessages: (messages) => set({ messages }),
+
+  dismissMigrationNotice: () => set({ chatMigrationNotice: null }),
 }));

@@ -26,6 +26,12 @@ export interface ChatRepository {
     branchPointMessageId?: string | null;
   }): Promise<ChatThread>;
   renameThread(id: string, title: string): Promise<void>;
+  /**
+   * Patch a thread's own fields in place (title, backend, moduleId…). Both backends are
+   * upserts keyed by id, so the thread keeps its identity and its messages stay attached.
+   * Used by the legacy `guide-*` migration to mark a thread without rewriting its rows.
+   */
+  updateThread?(id: string, patch: Partial<Omit<ChatThread, "id" | "createdAt">>): Promise<void>;
   deleteThread(id: string): Promise<void>;
   /** Bump `updatedAt`. The Desktop store does this as a side effect of appending a message. */
   touchThread(id: string): Promise<void>;
@@ -135,6 +141,17 @@ export function webChatRepository(dbName = "discover-ai"): ChatRepository {
         return;
       }
       await tx.store.put({ ...existing, title, updatedAt: new Date().toISOString() });
+      await tx.done;
+    },
+    async updateThread(id, patch) {
+      const database = await db();
+      const tx = database.transaction("threads", "readwrite");
+      const existing = await tx.store.get(id);
+      if (!existing) {
+        await tx.done;
+        return;
+      }
+      await tx.store.put({ ...existing, ...patch, id, updatedAt: new Date().toISOString() });
       await tx.done;
     },
     async deleteThread(id) {
@@ -294,6 +311,21 @@ export function desktopChatRepository(invokeFn: InvokeFn): ChatRepository {
         title,
         parentSessionId: existing.parentSessionId,
         branchPointMessageId: existing.branchPointMessageId,
+      });
+    },
+    async updateThread(id, patch) {
+      // Same shape as renameThread: the Rust upsert needs the whole row, so merge the patch
+      // over the current one. `id` is never taken from the patch.
+      const existing = (await this.listThreads()).find((thread) => thread.id === id);
+      if (!existing) return;
+      const next: ChatThread = { ...existing, ...patch, id };
+      await upsertSession({
+        id,
+        moduleId: toStoredModule(next.moduleId),
+        backend: next.backend,
+        title: next.title,
+        parentSessionId: next.parentSessionId,
+        branchPointMessageId: next.branchPointMessageId,
       });
     },
     async deleteThread(id) {
