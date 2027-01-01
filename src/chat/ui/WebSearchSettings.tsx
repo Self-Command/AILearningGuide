@@ -75,10 +75,23 @@ export function WebSearchSettings() {
     setBusy(true);
     setStatus("Testing…");
     try {
-      await sync.setSetting("web_search_engine", engine);
-      if (engine === "searxng") await sync.setSetting("searxng_url", searxngUrl.trim());
-      if (current.needsKey && key.trim()) await secrets.set(`web_search_${engine}`, key.trim());
-      const tool = createWebSearchTool({ secretStore: secrets, settings: sync });
+      // Test with what is ON THE FORM, not what the stores hold, and write nothing: a probe that
+      // also saved would make "Test" indistinguishable from "Save". The stored key is the fallback
+      // when the field is blank, so a user can re-test an already-saved configuration.
+      const formSecrets = {
+        get: async (provider: string) =>
+          provider === `web_search_${engine}` && key.trim() ? key.trim() : secrets.get(provider),
+        set: async () => undefined,
+        delete: async () => undefined,
+        has: (provider: string) => secrets.has(provider),
+      };
+      const formSettings = {
+        getSetting: async (name: string) =>
+          name === "web_search_engine" ? engine : name === "searxng_url" ? searxngUrl.trim() : sync.getSetting(name),
+        setSetting: async () => undefined,
+        upsertProgress: async () => undefined,
+      };
+      const tool = createWebSearchTool({ secretStore: formSecrets, settings: formSettings });
       const result = await tool.execute({ query: "attention is all you need", maxResults: 1 }, {
         threadId: "settings",
         moduleId: null,
