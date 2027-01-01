@@ -15,6 +15,90 @@
   ],
   "direct": [
     {
+      "id": "npm:@ai-sdk/anthropic",
+      "package": "@ai-sdk/anthropic",
+      "name": "AI SDK Anthropic provider",
+      "version": "4.0.129",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Talks to Anthropic's Messages API from the chat.",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://github.com/vercel/ai",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:@ai-sdk/google",
+      "package": "@ai-sdk/google",
+      "name": "AI SDK Google provider",
+      "version": "4.0.150",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Talks to the Gemini API from the chat.",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://github.com/vercel/ai",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:@ai-sdk/openai",
+      "package": "@ai-sdk/openai",
+      "name": "AI SDK OpenAI provider",
+      "version": "4.0.145",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Talks to OpenAI's native API from the chat.",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://github.com/vercel/ai",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:@ai-sdk/openai-compatible",
+      "package": "@ai-sdk/openai-compatible",
+      "name": "AI SDK OpenAI-compatible provider",
+      "version": "3.0.112",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Talks to OpenRouter, DeepSeek, Groq, Together, Mistral, xAI, Ollama, LM Studio and any custom OpenAI-compatible endpoint.",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://github.com/vercel/ai",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
       "id": "npm:@fontsource-variable/inter",
       "package": "@fontsource-variable/inter",
       "name": "Inter",
@@ -117,6 +201,27 @@
       ],
       "holder": "Tauri Apps Contributors",
       "url": "https://github.com/tauri-apps/tauri#readme",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
+      "id": "npm:ai",
+      "package": "ai",
+      "name": "AI SDK",
+      "version": "7.1.23",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Streams model replies in the browser on the web build and defines the tool and structured-output contracts the chat uses on every platform.",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://github.com/vercel/ai",
       "status": "verified",
       "basis": "license field and LICENSE file of the installed package"
     },
@@ -332,6 +437,27 @@
       "basis": "license field and LICENSE file of the installed package"
     },
     {
+      "id": "npm:zod",
+      "package": "zod",
+      "name": "Zod",
+      "version": "4.6.7",
+      "kind": "npm package",
+      "group": "runtime",
+      "delivery": "bundled",
+      "usedFor": "Defines the schemas for tool inputs and structured model output.",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2020 Colin Hacks"
+      ],
+      "holder": "Colin Hacks",
+      "url": "https://github.com/colinhacks/zod",
+      "status": "verified",
+      "basis": "license field and LICENSE file of the installed package"
+    },
+    {
       "id": "npm:zustand",
       "package": "zustand",
       "name": "Zustand",
@@ -354,6 +480,63 @@
     }
   ],
   "transitive": [
+    {
+      "name": "@ai-sdk/gateway",
+      "version": "4.0.183",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2023 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://ai-sdk.dev/docs",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@ai-sdk/provider",
+      "version": "4.0.43",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2023 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://ai-sdk.dev/docs",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@ai-sdk/provider-utils",
+      "version": "5.0.99",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [],
+      "holder": "See the package",
+      "url": "https://ai-sdk.dev/docs",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
+      ],
+      "status": "declared"
+    },
     {
       "name": "@protobufjs/aspromise",
       "version": "1.1.2",
@@ -508,6 +691,27 @@
       "status": "verified"
     },
     {
+      "name": "@standard-schema/spec",
+      "version": "1.1.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2024 Colin McDonnell"
+      ],
+      "holder": "Colin McDonnell",
+      "url": "https://standardschema.dev",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "@ungap/structured-clone",
       "version": "1.4.0",
       "licence": "ISC",
@@ -521,6 +725,76 @@
       "url": "https://github.com/ungap/structured-clone#readme",
       "via": [
         "react-markdown"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@vercel/cli-config",
+      "version": "0.6.1",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2017 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://vercel.com/docs/projects/project-configuration/global-configuration",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@vercel/cli-exec",
+      "version": "2.0.2",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2017 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://vercel.com",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@vercel/oidc",
+      "version": "6.0.4",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2017 Vercel, Inc."
+      ],
+      "holder": "Vercel, Inc",
+      "url": "https://vercel.com",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "@workflow/serde",
+      "version": "4.1.0",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [],
+      "holder": "See the package",
+      "url": "https://github.com/vercel/workflow",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
       ],
       "status": "verified"
     },
@@ -643,6 +917,23 @@
       "url": "https://github.com/wooorm/comma-separated-tokens",
       "via": [
         "react-markdown"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "cross-spawn",
+      "version": "7.1.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>"
+      ],
+      "holder": "Made With MOXY Lda",
+      "url": "https://github.com/moxystudio/node-cross-spawn",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -771,6 +1062,44 @@
       "status": "verified"
     },
     {
+      "name": "eventsource-parser",
+      "version": "3.1.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>"
+      ],
+      "holder": "Espen Hovlandsdal",
+      "url": "https://github.com/rexxars/eventsource-parser#readme",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "execa",
+      "version": "5.1.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (https://sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/execa",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "extend",
       "version": "3.0.2",
       "licence": "MIT",
@@ -800,6 +1129,23 @@
       "url": "https://google.github.io/flatbuffers/",
       "via": [
         "onnxruntime-web"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "get-stream",
+      "version": "6.0.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (https://sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/get-stream",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -866,6 +1212,23 @@
       "url": "https://github.com/rehypejs/rehype-minify/tree/main/packages/html-url-attributes",
       "via": [
         "react-markdown"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "human-signals",
+      "version": "2.1.0",
+      "licence": "Apache-2.0",
+      "textIds": [
+        "Apache-2.0"
+      ],
+      "copyright": [
+        "Copyright 2019 ehmicky <ehmicky@gmail.com>"
+      ],
+      "holder": "ehmicky",
+      "url": "https://git.io/JeluP",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -969,6 +1332,62 @@
       "via": [
         "react-markdown",
         "remark-gfm"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "is-stream",
+      "version": "2.0.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (https://sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/is-stream",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "isexe",
+      "version": "2.0.0",
+      "licence": "ISC",
+      "textIds": [
+        "ISC"
+      ],
+      "copyright": [
+        "Copyright (c) Isaac Z. Schlueter and Contributors"
+      ],
+      "holder": "Isaac Z. Schlueter and Contributors",
+      "url": "https://github.com/isaacs/isexe#readme",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "json-schema",
+      "version": "0.4.0",
+      "licence": "(AFL-2.1 OR BSD-3-Clause)",
+      "textIds": [
+        "AFL-2.1",
+        "BSD-3-Clause"
+      ],
+      "copyright": [
+        "Copyright (c) 2005-2015, The Dojo Foundation"
+      ],
+      "holder": "The Dojo Foundation",
+      "url": "http://github.com/kriszyp/json-schema",
+      "via": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "ai"
       ],
       "status": "verified"
     },
@@ -1279,6 +1698,23 @@
       "via": [
         "react-markdown",
         "remark-gfm"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "merge-stream",
+      "version": "2.0.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Stephen Sugden <me@stephensugden.com> (stephensugden.com)"
+      ],
+      "holder": "Stephen Sugden (stephensugden.com)",
+      "url": "https://github.com/grncdr/merge-stream",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -1780,6 +2216,23 @@
       "status": "verified"
     },
     {
+      "name": "mimic-fn",
+      "version": "2.1.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/mimic-fn",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "ms",
       "version": "2.1.3",
       "licence": "MIT",
@@ -1794,6 +2247,40 @@
       "via": [
         "react-markdown",
         "remark-gfm"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "npm-run-path",
+      "version": "4.0.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/npm-run-path",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "onetime",
+      "version": "5.1.2",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (https://sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/onetime",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -1815,6 +2302,24 @@
       "status": "verified"
     },
     {
+      "name": "os-paths",
+      "version": "4.4.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Roy Ivy III <rivy.dev@gmail.com>",
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Roy Ivy III; Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/rivy/js.os-paths",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "parse-entities",
       "version": "4.0.2",
       "licence": "MIT",
@@ -1828,6 +2333,23 @@
       "url": "https://github.com/wooorm/parse-entities",
       "via": [
         "react-markdown"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "path-key",
+      "version": "3.1.1",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/path-key",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -1953,6 +2475,57 @@
       "status": "verified"
     },
     {
+      "name": "shebang-command",
+      "version": "2.0.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)"
+      ],
+      "holder": "Kevin Mårtensson (github.com/kevva)",
+      "url": "https://github.com/kevva/shebang-command",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "shebang-regex",
+      "version": "3.0.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/shebang-regex",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "signal-exit",
+      "version": "3.0.7",
+      "licence": "ISC",
+      "textIds": [
+        "ISC"
+      ],
+      "copyright": [
+        "Copyright (c) 2015, Contributors"
+      ],
+      "holder": "Contributors",
+      "url": "https://github.com/tapjs/signal-exit",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "space-separated-tokens",
       "version": "2.0.2",
       "licence": "MIT",
@@ -1983,6 +2556,23 @@
       "url": "https://github.com/wooorm/stringify-entities",
       "via": [
         "react-markdown"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "strip-final-newline",
+      "version": "2.0.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/sindresorhus/strip-final-newline",
+      "via": [
+        "ai"
       ],
       "status": "verified"
     },
@@ -2199,6 +2789,59 @@
       "status": "verified"
     },
     {
+      "name": "which",
+      "version": "2.0.2",
+      "licence": "ISC",
+      "textIds": [
+        "ISC"
+      ],
+      "copyright": [
+        "Copyright (c) Isaac Z. Schlueter and Contributors"
+      ],
+      "holder": "Isaac Z. Schlueter and Contributors",
+      "url": "https://github.com/isaacs/node-which",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "xdg-app-paths",
+      "version": "5.1.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Roy Ivy III <rivy.dev@gmail.com>",
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Roy Ivy III; Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/rivy/js.xdg-app-paths",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
+      "name": "xdg-portable",
+      "version": "7.3.0",
+      "licence": "MIT",
+      "textIds": [
+        "MIT"
+      ],
+      "copyright": [
+        "Copyright (c) Roy Ivy III <rivy.dev@gmail.com>",
+        "Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)"
+      ],
+      "holder": "Roy Ivy III; Sindre Sorhus (sindresorhus.com)",
+      "url": "https://github.com/rivy/js.xdg-portable",
+      "via": [
+        "ai"
+      ],
+      "status": "verified"
+    },
+    {
       "name": "zwitch",
       "version": "2.0.4",
       "licence": "MIT",
@@ -2218,6 +2861,12 @@
     }
   ],
   "texts": [
+    {
+      "id": "AFL-2.1",
+      "title": "Academic Free License, Version 2.1",
+      "text": "The Academic Free License, v. 2.1:\n**********************************\n\nThis Academic Free License (the \"License\") applies to any original work of\nauthorship (the \"Original Work\") whose owner (the \"Licensor\") has placed the\nfollowing notice immediately following the copyright notice for the Original\nWork:\n\nLicensed under the Academic Free License version 2.1\n\n1) Grant of Copyright License. Licensor hereby grants You a world-wide,\nroyalty-free, non-exclusive, perpetual, sublicenseable license to do the\nfollowing:\n\na) to reproduce the Original Work in copies;\n\nb) to prepare derivative works (\"Derivative Works\") based upon the Original\nWork;\n\nc) to distribute copies of the Original Work and Derivative Works to the\npublic;\n\nd) to perform the Original Work publicly; and\n\ne) to display the Original Work publicly.\n\n2) Grant of Patent License. Licensor hereby grants You a world-wide,\nroyalty-free, non-exclusive, perpetual, sublicenseable license, under patent\nclaims owned or controlled by the Licensor that are embodied in the Original\nWork as furnished by the Licensor, to make, use, sell and offer for sale the\nOriginal Work and Derivative Works.\n\n3) Grant of Source Code License. The term \"Source Code\" means the preferred\nform of the Original Work for making modifications to it and all available\ndocumentation describing how to modify the Original Work. Licensor hereby\nagrees to provide a machine-readable copy of the Source Code of the Original\nWork along with each copy of the Original Work that Licensor distributes.\nLicensor reserves the right to satisfy this obligation by placing a\nmachine-readable copy of the Source Code in an information repository\nreasonably calculated to permit inexpensive and convenient access by You for as\nlong as Licensor continues to distribute the Original Work, and by publishing\nthe address of that information repository in a notice immediately following\nthe copyright notice that applies to the Original Work.\n\n4) Exclusions From License Grant. Neither the names of Licensor, nor the names\nof any contributors to the Original Work, nor any of their trademarks or\nservice marks, may be used to endorse or promote products derived from this\nOriginal Work without express prior written permission of the Licensor. Nothing\nin this License shall be deemed to grant any rights to trademarks, copyrights,\npatents, trade secrets or any other intellectual property of Licensor except as\nexpressly stated herein. No patent license is granted to make, use, sell or\noffer to sell embodiments of any patent claims other than the licensed claims\ndefined in Section 2. No right is granted to the trademarks of Licensor even if\nsuch marks are included in the Original Work. Nothing in this License shall be\ninterpreted to prohibit Licensor from licensing under different terms from this\nLicense any Original Work that Licensor otherwise would have a right to\nlicense.\n\n5) This section intentionally omitted.\n\n6) Attribution Rights. You must retain, in the Source Code of any Derivative\nWorks that You create, all copyright, patent or trademark notices from the\nSource Code of the Original Work, as well as any notices of licensing and any\ndescriptive text identified therein as an \"Attribution Notice.\" You must cause\nthe Source Code for any Derivative Works that You create to carry a prominent\nAttribution Notice reasonably calculated to inform recipients that You have\nmodified the Original Work.\n\n7) Warranty of Provenance and Disclaimer of Warranty. Licensor warrants that\nthe copyright in and to the Original Work and the patent rights granted herein\nby Licensor are owned by the Licensor or are sublicensed to You under the terms\nof this License with the permission of the contributor(s) of those copyrights\nand patent rights. Except as expressly stated in the immediately proceeding\nsentence, the Original Work is provided under this License on an \"AS IS\" BASIS\nand WITHOUT WARRANTY, either express or implied, including, without limitation,\nthe warranties of NON-INFRINGEMENT, MERCHANTABILITY or FITNESS FOR A PARTICULAR\nPURPOSE. THE ENTIRE RISK AS TO THE QUALITY OF THE ORIGINAL WORK IS WITH YOU.\nThis DISCLAIMER OF WARRANTY constitutes an essential part of this License. No\nlicense to Original Work is granted hereunder except under this disclaimer.\n\n8) Limitation of Liability. Under no circumstances and under no legal theory,\nwhether in tort (including negligence), contract, or otherwise, shall the\nLicensor be liable to any person for any direct, indirect, special, incidental,\nor consequential damages of any character arising as a result of this License\nor the use of the Original Work including, without limitation, damages for loss\nof goodwill, work stoppage, computer failure or malfunction, or any and all\nother commercial damages or losses. This limitation of liability shall not\napply to liability for death or personal injury resulting from Licensor's\nnegligence to the extent applicable law prohibits such limitation. Some\njurisdictions do not allow the exclusion or limitation of incidental or\nconsequential damages, so this exclusion and limitation may not apply to You.\n\n9) Acceptance and Termination. If You distribute copies of the Original Work or\na Derivative Work, You must make a reasonable effort under the circumstances to\nobtain the express assent of recipients to the terms of this License. Nothing\nelse but this License (or another written agreement between Licensor and You)\ngrants You permission to create Derivative Works based upon the Original Work\nor to exercise any of the rights granted in Section 1 herein, and any attempt\nto do so except under the terms of this License (or another written agreement\nbetween Licensor and You) is expressly prohibited by U.S. copyright law, the\nequivalent laws of other countries, and by international treaty. Therefore, by\nexercising any of the rights granted to You in Section 1 herein, You indicate\nYour acceptance of this License and all of its terms and conditions.\n\n10) Termination for Patent Action. This License shall terminate automatically\nand You may no longer exercise any of the rights granted to You by this License\nas of the date You commence an action, including a cross-claim or counterclaim,\nagainst Licensor or any licensee alleging that the Original Work infringes a\npatent. This termination provision shall not apply for an action alleging\npatent infringement by combinations of the Original Work with other software or\nhardware.\n\n11) Jurisdiction, Venue and Governing Law. Any action or suit relating to this\nLicense may be brought only in the courts of a jurisdiction wherein the\nLicensor resides or in which Licensor conducts its primary business, and under\nthe laws of that jurisdiction excluding its conflict-of-law provisions. The\napplication of the United Nations Convention on Contracts for the International\nSale of Goods is expressly excluded. Any use of the Original Work outside the\nscope of this License or after its termination shall be subject to the\nrequirements and penalties of the U.S. Copyright Act, 17 U.S.C. Â§ 101 et\nseq., the equivalent laws of other countries, and international treaty. This\nsection shall survive the termination of this License.\n\n12) Attorneys Fees. In any action to enforce the terms of this License or\nseeking damages relating thereto, the prevailing party shall be entitled to\nrecover its costs and expenses, including, without limitation, reasonable\nattorneys' fees and costs incurred in connection with such action, including\nany appeal of such action. This section shall survive the termination of this\nLicense.\n\n13) Miscellaneous. This License represents the complete agreement concerning\nthe subject matter hereof. If any provision of this License is held to be\nunenforceable, such provision shall be reformed only to the extent necessary to\nmake it enforceable.\n\n14) Definition of \"You\" in This License. \"You\" throughout this License, whether\nin upper or lower case, means an individual or a legal entity exercising rights\nunder, and complying with all of the terms of, this License. For legal\nentities, \"You\" includes any entity that controls, is controlled by, or is\nunder common control with you. For purposes of this definition, \"control\" means\n(i) the power, direct or indirect, to cause the direction or management of such\nentity, whether by contract or otherwise, or (ii) ownership of fifty percent\n(50%) or more of the outstanding shares, or (iii) beneficial ownership of such\nentity.\n\n15) Right to Use. You may use the Original Work in all ways not otherwise\nrestricted or conditioned by this License or by law, and Licensor promises not\nto interfere with or be responsible for such uses by You.\n\nThis license is Copyright (C) 2003-2004 Lawrence E. Rosen. All rights reserved.\nPermission is hereby granted to copy and distribute this license without\nmodification. This license may not be modified without the express written\npermission of its copyright owner.",
+      "reference": "json-schema/LICENSE"
+    },
     {
       "id": "Apache-2.0",
       "title": "Apache License, Version 2.0",
@@ -2250,6 +2899,18 @@
     }
   ],
   "additionalNotices": [
+    {
+      "packages": [
+        "@ai-sdk/anthropic",
+        "@ai-sdk/gateway",
+        "@ai-sdk/google",
+        "@ai-sdk/openai",
+        "@ai-sdk/openai-compatible",
+        "@ai-sdk/provider",
+        "ai"
+      ],
+      "text": "Copyright 2023 Vercel, Inc.\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License."
+    },
     {
       "packages": [
         "@tauri-apps/api"

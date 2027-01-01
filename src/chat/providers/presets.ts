@@ -1,0 +1,143 @@
+import type { ProviderId, ProviderProtocol } from "../types";
+
+/**
+ * A vendor the chat can connect to out of the box. The table is the single source of truth for
+ * the settings page's provider list, the model registry's factory choice, and the discovery
+ * step's endpoint shape. `compatible` has no base url of its own: the user supplies both the url
+ * and the model id for a gateway that speaks the OpenAI wire protocol.
+ */
+export interface ProviderPreset {
+  id: ProviderId;
+  name: string;
+  protocol: ProviderProtocol;
+  baseUrl: string;
+  /** Relative path appended to `baseUrl` to list models (Task 8). */
+  modelsPath: string;
+  needsKey: boolean;
+  extraHeaders?: Record<string, string>;
+  /** Curated ids shown before discovery runs; empty for vendors we do not curate. */
+  staticModels: string[];
+  notes?: string;
+}
+
+export const providerPresets: ProviderPreset[] = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    protocol: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    protocol: "anthropic",
+    baseUrl: "https://api.anthropic.com/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: ["claude-fable-5-1", "claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5"],
+  },
+  {
+    id: "google",
+    name: "Google",
+    protocol: "google",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.1-pro-preview", "gemini-2.5-pro"],
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    protocol: "openai-compatible",
+    baseUrl: "https://openrouter.ai/api/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    extraHeaders: {
+      "HTTP-Referer": "https://github.com/Fazmin/AILearningGuide",
+      "X-Title": "Discover AI",
+    },
+    staticModels: [],
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    protocol: "openai-compatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+  },
+  {
+    id: "groq",
+    name: "Groq",
+    protocol: "openai-compatible",
+    baseUrl: "https://api.groq.com/openai/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+  },
+  {
+    id: "together",
+    name: "Together AI",
+    protocol: "openai-compatible",
+    baseUrl: "https://api.together.xyz/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+  },
+  {
+    id: "mistral",
+    name: "Mistral",
+    protocol: "openai-compatible",
+    baseUrl: "https://api.mistral.ai/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+  },
+  {
+    id: "xai",
+    name: "xAI",
+    protocol: "openai-compatible",
+    baseUrl: "https://api.x.ai/v1",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    protocol: "openai-compatible",
+    baseUrl: "http://localhost:11434/v1",
+    modelsPath: "/models",
+    needsKey: false,
+    staticModels: [],
+    notes: "Runs on this machine. No key needed.",
+  },
+  {
+    id: "lmstudio",
+    name: "LM Studio",
+    protocol: "openai-compatible",
+    baseUrl: "http://localhost:1234/v1",
+    modelsPath: "/models",
+    needsKey: false,
+    staticModels: [],
+    notes: "Runs on this machine. No key needed.",
+  },
+  {
+    id: "compatible",
+    name: "OpenAI-compatible",
+    protocol: "openai-compatible",
+    baseUrl: "",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: [],
+    notes: "Any gateway that speaks the OpenAI chat protocol. Enter its base URL and model id.",
+  },
+];
+
+export function presetById(id: ProviderId): ProviderPreset | undefined {
+  return providerPresets.find((preset) => preset.id === id);
+}

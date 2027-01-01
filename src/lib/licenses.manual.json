@@ -49,6 +49,60 @@
       ],
       "url": "https://github.com/jakearchibald/idb"
     },
+    "ai": {
+      "displayName": "AI SDK",
+      "group": "runtime",
+      "usedFor": "Streams model replies in the browser on the web build and defines the tool and structured-output contracts the chat uses on every platform.",
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "url": "https://github.com/vercel/ai"
+    },
+    "@ai-sdk/openai": {
+      "displayName": "AI SDK OpenAI provider",
+      "group": "runtime",
+      "usedFor": "Talks to OpenAI's native API from the chat.",
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "url": "https://github.com/vercel/ai"
+    },
+    "@ai-sdk/openai-compatible": {
+      "displayName": "AI SDK OpenAI-compatible provider",
+      "group": "runtime",
+      "usedFor": "Talks to OpenRouter, DeepSeek, Groq, Together, Mistral, xAI, Ollama, LM Studio and any custom OpenAI-compatible endpoint.",
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "url": "https://github.com/vercel/ai"
+    },
+    "@ai-sdk/anthropic": {
+      "displayName": "AI SDK Anthropic provider",
+      "group": "runtime",
+      "usedFor": "Talks to Anthropic's Messages API from the chat.",
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "url": "https://github.com/vercel/ai"
+    },
+    "@ai-sdk/google": {
+      "displayName": "AI SDK Google provider",
+      "group": "runtime",
+      "usedFor": "Talks to the Gemini API from the chat.",
+      "copyright": [
+        "Copyright (c) 2026 Vercel, Inc."
+      ],
+      "url": "https://github.com/vercel/ai"
+    },
+    "zod": {
+      "displayName": "Zod",
+      "group": "runtime",
+      "usedFor": "Defines the schemas for tool inputs and structured model output.",
+      "copyright": [
+        "Copyright (c) 2020 Colin Hacks"
+      ],
+      "url": "https://github.com/colinhacks/zod"
+    },
     "lucide-react": {
       "displayName": "Lucide",
       "group": "libraries",

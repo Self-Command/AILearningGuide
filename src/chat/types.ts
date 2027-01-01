@@ -4,6 +4,42 @@
 
 export type ChatRole = "user" | "assistant" | "system";
 
+/** Every vendor the chat can talk to. `compatible` is the generic OpenAI-compatible endpoint. */
+export type ProviderId =
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "openrouter"
+  | "deepseek"
+  | "groq"
+  | "together"
+  | "mistral"
+  | "xai"
+  | "ollama"
+  | "lmstudio"
+  | "compatible";
+
+/** Which wire protocol a provider speaks; decides which AI SDK factory builds its model. */
+export type ProviderProtocol = "openai" | "anthropic" | "google" | "openai-compatible";
+
+/** What a model was measured to support. Filled by capability probing (Task 9) and cached on the config. */
+export interface ModelCapabilities {
+  tools: boolean;
+  toolChoice: boolean;
+  structuredOutput: "strict" | "schema" | "json-object" | "none";
+  checkedAt: string;
+}
+
+/** A user's connection to one provider. Secrets are NOT here — they live in SecretStore. */
+export interface ProviderConfig {
+  id: ProviderId;
+  baseUrl: string;
+  model: string;
+  enabled: boolean;
+  capabilities?: ModelCapabilities;
+  extraHeaders?: Record<string, string>;
+}
+
 export type ChatPart =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }

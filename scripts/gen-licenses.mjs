@@ -60,6 +60,14 @@ const CANONICAL = {
     whole: true,
     reference: { pkg: "@tauri-apps/api", file: "LICENSE-APACHE-2.0" },
   },
+  "AFL-2.1": {
+    // `json-schema` (pulled in transitively by the AI SDK providers) is dual-licensed AFL-2.1 OR
+    // BSD-3-Clause; its LICENSE file reproduces the AFL text in full starting at this heading.
+    title: "Academic Free License, Version 2.1",
+    header: "",
+    from: /The Academic Free License, v\. 2\.1:/,
+    reference: { pkg: "json-schema", file: "LICENSE" },
+  },
   "OFL-1.1": {
     title: "SIL Open Font License, Version 1.1",
     header: "",
@@ -76,6 +84,16 @@ const fail = (message) => {
 const byCodepoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const squash = (value) => String(value).replace(/\s+/g, " ").trim();
 const normalised = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+/**
+ * True when a LICENSE file is only a pointer to a licence kept elsewhere — a couple of lines that
+ * name the licence and say where to find it, with no grant text of its own. Deliberately narrow:
+ * a real licence is never this short, and a pointer always tells the reader to look somewhere.
+ */
+function isPointerOnlyLicence(text) {
+  const body = String(text).trim();
+  return body.length <= 200 && /see (the )?.*licen[cs]e/i.test(body);
+}
 
 async function readJson(file) {
   return JSON.parse(await readFile(file, "utf8"));
@@ -260,6 +278,17 @@ async function main() {
     const record = { copyright: [], textIds: new Set(), hasFile: item.files.length > 0 };
     for (const file of item.files) {
       const owner = declared.find((id) => CANONICAL[id] && coreOf(CANONICAL[id], file.text) !== null);
+      // Some packages ship a LICENSE file that only points elsewhere ("See the LICENSE file in the
+      // root of this repository", as @workflow/serde does) while declaring a standard SPDX id.
+      // That pointer is not a licence text; use the declared canonical type instead of filing the
+      // pointer as an "additional notice" that would show the user a dead reference.
+      const pointerOnly =
+        !owner && declared.length === 1 && CANONICAL[declared[0]] && isPointerOnlyLicence(file.text);
+      if (pointerOnly) {
+        record.textIds.add(declared[0]);
+        record.copyright.push(...extractCopyrights(file.text));
+        continue;
+      }
       const standard =
         !file.notice &&
         owner &&
