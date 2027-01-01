@@ -1,6 +1,6 @@
 import { ActionBarPrimitive, MessagePrimitive, ThreadPrimitive } from "@assistant-ui/react";
 import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import type { ChatMessage, ChatThread } from "@app/chat/types";
 import { ChatError } from "@app/chat/errors";
@@ -170,7 +170,7 @@ export function ThreadView({ thread, picker }: { thread: ChatThread; picker?: Re
     repository: chatRepository(),
     context,
     web: webSearch,
-    onApprovalGate: setApproval,
+    onApprovalGate: useCallback((handle: ApprovalGateHandle) => setApproval(handle), []),
     courseToolDeps,
     webToolDeps: () => ({ secretStore: secretStore(), settings: settingsSync() }),
     buildRequest: (next) => buildRequestFor(next),

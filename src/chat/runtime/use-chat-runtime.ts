@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppendMessage, AssistantRuntime, ExternalStoreAdapter } from "@assistant-ui/react";
 import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
 import { useExternalStoreRuntime } from "@assistant-ui/react";
@@ -364,10 +364,17 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
 /** assistant-ui runtime over the host's `ChatMessage[]`; the host owns the arrays, this owns the run. */
 export function useChatRuntime(deps: ChatRuntimeDeps): AssistantRuntime {
   const state = useRef<RunState>({ handle: null, deps, streamed: [], lastToolCallId: new Map() });
-  const approval = useApprovalGate(() => state.current.deps, state.current.lastToolCallId);
+  // A stable reader: an inline closure would be a new function every render, which rebuilds the
+  // gate below and, through `onApprovalGate`, re-renders the host without end (React #301).
+  const readDeps = useCallback(() => state.current.deps, []);
+  const approval = useApprovalGate(readDeps, state.current.lastToolCallId);
   // The host may pass its own gate; otherwise the runtime's gate is the one the transport sees.
   state.current.deps = { ...deps, approval: deps.approval ?? approval.gate };
-  deps.onApprovalGate?.(approval);
+  // Handing the handle to the host is a side effect, not part of rendering.
+  const onApprovalGate = deps.onApprovalGate;
+  useEffect(() => {
+    onApprovalGate?.(approval);
+  }, [approval, onApprovalGate]);
   const adapter = useMemo(() => buildChatAdapter(state.current), []);
   return useExternalStoreRuntime<ChatMessage>(adapter);
 }

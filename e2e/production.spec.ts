@@ -75,7 +75,10 @@ const RUNTIME_ERROR =
 async function openChat(page: Page) {
   await page.getByRole("button", { name: "Ask the guide" }).click();
   await expect(panel(page)).toBeVisible();
+  // Either a thread is already showing or the panel offers to start one; the panel decides
+  // asynchronously, so wait for whichever it is instead of sampling once.
   const start = panel(page).getByRole("button", { name: "Start a conversation" });
+  await expect(start.or(composer(page)).first()).toBeVisible({ timeout: 15_000 });
   if (await start.isVisible().catch(() => false)) await start.click();
   await expect(composer(page)).toBeVisible();
 }
