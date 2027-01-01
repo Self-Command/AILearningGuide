@@ -29,8 +29,12 @@ function stateWith(overrides: Partial<StudioState> = {}): StudioState {
   };
 }
 
-/** A store double whose `getState()` returns the scripted snapshot plus spy actions. */
-function fakeStore(initial: StudioState | null, overrides: Partial<ReturnType<CourseStudioStoreSlice["getState"]>> = {}) {
+/**
+ * A store double whose `getState()` returns the scripted snapshot plus spy actions. `setError`
+ * plays the part of the real store's `catch` — it records the message without rejecting, which is
+ * exactly how the production store behaves.
+ */
+function fakeStoreWithErrors(initial: StudioState | null, overrides: Partial<ReturnType<CourseStudioStoreSlice["getState"]>> = {}) {
   const calls = {
     start: vi.fn(async () => undefined),
     confirmA: vi.fn(),
@@ -38,13 +42,14 @@ function fakeStore(initial: StudioState | null, overrides: Partial<ReturnType<Co
     regenerate: vi.fn(async () => undefined),
   };
   let current = initial;
+  let error: string | null = null;
   const store: CourseStudioStoreSlice = {
     getState: () => ({
       state: current,
       brief: null,
       userCourseCount: 0,
       busy: false,
-      error: null,
+      error,
       ...calls,
       ...overrides,
       dismiss: () => undefined,
@@ -53,8 +58,16 @@ function fakeStore(initial: StudioState | null, overrides: Partial<ReturnType<Co
       toPackage: () => null,
     }),
   };
-  return { store, calls };
+  return {
+    store,
+    calls,
+    setError(next: string | null) {
+      error = next;
+    },
+  };
 }
+
+const fakeStore = fakeStoreWithErrors;
 
 const run = async (tool: ReturnType<typeof createCourseStudioTools>[number], args: unknown, approval = true) => {
   const result = await tool.execute(args, {
@@ -134,6 +147,17 @@ describe("course studio tools", () => {
     expect(calls.start).not.toHaveBeenCalled();
   });
 
+  it("course_start reports the store's error instead of a stale success when the outline step fails", async () => {
+    // The real store's start() catches the step's throw and records it in `error`; it never rejects.
+    const { store, setError } = fakeStoreWithErrors(null);
+    vi.mocked(store.getState().start).mockImplementation(async () => setError("The generate slot has no model."));
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "Attention" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("The generate slot has no model.");
+    expect(result.text).not.toMatch(/outline generated/i);
+  });
+
   it("course_status summarises every step, the issue count and both confirmations", async () => {
     const { store } = fakeStore(
       stateWith({
@@ -153,11 +177,12 @@ describe("course studio tools", () => {
     expect(result.text).toMatch(/confirmed B: no/i);
   });
 
-  it("course_status says so when no course is in progress", async () => {
+  it("course_status says so (without an error) when no course is in progress", async () => {
     const { store } = fakeStore(null);
     const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_status")!;
     const { result } = await run(tool, {});
-    expect(result.isError).toBe(true);
+    // An empty studio is a legitimate state for the model to learn about, not a failure.
+    expect(result.isError).toBeFalsy();
     expect(result.text).toMatch(/no course/i);
   });
 
@@ -241,5 +266,15 @@ describe("course studio tools", () => {
     const { result } = await run(tool, { target: "lab" }, false);
     expect(result.text).toBe("Denied");
     expect(calls.regenerate).not.toHaveBeenCalled();
+  });
+
+  it("course_regenerate reports the store's error instead of the stale status when the rerun fails", async () => {
+    const { store, setError } = fakeStoreWithErrors(stateWith({ confirmedA: true }));
+    vi.mocked(store.getState().regenerate).mockImplementation(async () => setError("The model could not produce a valid section."));
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_regenerate")!;
+    const { result } = await run(tool, { target: "plain/What to notice" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("The model could not produce a valid section.");
+    expect(result.text).not.toMatch(/regenerat/i);
   });
 });

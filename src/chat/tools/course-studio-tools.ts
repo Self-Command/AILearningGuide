@@ -3,12 +3,14 @@ import type { ExplanationMode } from "@app/lib/course-validator/types";
 import type { Brief } from "@app/course-studio/prompts";
 import type { StudioState, StudioStep } from "@app/course-studio/types";
 import type { RegenerateTarget } from "@app/store/course-studio-store";
-import type { ToolContext, ToolDefinition, ToolResult } from "./types";
+import type { ToolDefinition, ToolResult } from "./types";
 
 /** The slice of the studio store the tools need; the real store satisfies it, tests pass a double. */
 export interface CourseStudioStoreSlice {
   getState(): {
     state: StudioState | null;
+    /** Set by the store's own `catch` when its last action failed; the store never rejects. */
+    error: string | null;
     start(slug: string, title: string, brief: Brief): Promise<void>;
     confirmA(): void;
     confirmB(): void;
@@ -108,15 +110,6 @@ function fail(text: string): ToolResult {
   return { text, isError: true };
 }
 
-async function guardApproval(
-  toolName: string,
-  args: unknown,
-  ctx: ToolContext,
-  needsApproval: boolean,
-): Promise<boolean> {
-  return !needsApproval || ctx.approval.request(toolName, args);
-}
-
 export function createCourseStudioTools({ store }: { store: CourseStudioStoreSlice }): ToolDefinition[] {
   const start: ToolDefinition = {
     name: "course_start",
@@ -127,15 +120,18 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
     inputSchema: z.object({ brief: z.string().min(1) }),
     needsApproval: false,
     timeoutMs: 8_000,
-    async execute(raw, ctx) {
+    async execute(raw) {
       const args = z.object({ brief: z.string() }).parse(raw);
       const brief = briefFromText(args.brief);
       if (!brief) return fail("Give the course a brief: a topic, or JSON with a topic and audience.");
-      if (!(await guardApproval("course_start", args, ctx, false))) return fail("Denied");
       const slug = slugFromTopic(brief.topic) || "new-course";
       const title = titleFromTopic(brief.topic) || "New course";
       await store.getState().start(slug, title, brief);
-      const snapshot = store.getState().state;
+      const after = store.getState();
+      // The store catches the step's failure and records it instead of rejecting; reading the
+      // unchanged snapshot here would report a course that does not exist.
+      if (after.error) return fail(after.error);
+      const snapshot = after.state;
       const issues = snapshot?.issues.length ?? 0;
       const parked = snapshot?.statuses.outline === "needs-human";
       if (parked) {
@@ -157,10 +153,9 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
     inputSchema: z.object({}),
     needsApproval: false,
     timeoutMs: 8_000,
-    async execute(_raw, ctx) {
-      if (!(await guardApproval("course_status", {}, ctx, false))) return fail("Denied");
+    async execute() {
       const snapshot = store.getState().state;
-      if (!snapshot) return fail("No course is in progress. Start one with course_start.");
+      if (!snapshot) return ok("No course is in progress. Start one with course_start.");
       return ok(`Course "${snapshot.title}"\n${statusText(snapshot)}`);
     },
   };
@@ -177,7 +172,7 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
       const args = z.object({ point: z.string() }).parse(raw);
       const point = args.point.toUpperCase();
       if (point !== "A" && point !== "B") return fail('point must be "A" (outline) or "B" (final preview).');
-      if (!(await guardApproval("course_confirm", args, ctx, true))) return fail("Denied");
+      if (!(await ctx.approval.request("course_confirm", args))) return fail("Denied");
       const snapshot = store.getState().state;
       if (!snapshot) return fail("No course is in progress. Start one with course_start.");
       if (point === "A") {
@@ -188,6 +183,10 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
         store.getState().confirmB();
         return ok("Final preview confirmed. The course is ready to install.");
       } catch (error) {
+        const attached = (error as { issues?: unknown }).issues;
+        if (Array.isArray(attached) && attached.length > 0) {
+          return fail(`Not ready: ${pluralIssues(attached.length)} remain`);
+        }
         const message = error instanceof Error ? error.message : String(error);
         const match = message.match(/(\d+)\s+validator issue/);
         return fail(`Not ready: ${pluralIssues(Number(match?.[1] ?? snapshot.issues.length))} remain`);
@@ -212,9 +211,12 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
           `Unknown target "${args.target}". Use a step name (${STEP_NAMES.join(", ")}) or "<mode>/<heading>" with mode ${MODES.join(", ")}.`,
         );
       }
-      if (!(await guardApproval("course_regenerate", args, ctx, true))) return fail("Denied");
+      if (!(await ctx.approval.request("course_regenerate", args))) return fail("Denied");
       await store.getState().regenerate(target);
-      const snapshot = store.getState().state;
+      const after = store.getState();
+      // Same contract as course_start: a failed rerun is recorded in `error`, never thrown.
+      if (after.error) return fail(after.error);
+      const snapshot = after.state;
       if (!snapshot) return fail("No course is in progress. Start one with course_start.");
       return ok(`Regenerated ${typeof target === "string" ? target : `${target.mode}/${target.sectionHeading}`}\n${statusText(snapshot)}`);
     },
