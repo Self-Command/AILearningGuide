@@ -98,6 +98,9 @@ async function ask(page: Page, text: string, timeout = 120_000): Promise<Locator
 /** Waits for a studio step to leave `running` and returns its final status. */
 async function waitForStep(page: Page, step: string, timeout: number) {
   const item = panel(page).locator(`[data-testid=studio-step-${step}]`);
+  // The build starts the step a moment after the click; wait for it to leave `idle` (or finish
+  // at once) before waiting for it to stop running, or `idle` would read as "finished".
+  await expect(item).not.toHaveAttribute("data-status", "idle", { timeout });
   await expect(item).not.toHaveAttribute("data-status", "running", { timeout });
   return item.getAttribute("data-status");
 }
