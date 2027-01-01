@@ -17,6 +17,11 @@ import reactDomClientSource from "./vendor/react-dom-client.production.js?raw";
 import reactJsxRuntimeSource from "./vendor/react-jsx-runtime.production.js?raw";
 import reactDomSource from "./vendor/react-dom.production.js?raw";
 import schedulerSource from "./vendor/scheduler.production.js?raw";
+// The module SDK shim: the pure visualization primitives bundled into one IIFE by
+// `scripts/vendor-module-sdk.mjs` (React is external; the plugin substitutes the vendored
+// React below). It is what `@app/module-sdk` resolves to inside a course, so a generated lab
+// can compose the same primitives the built-in labs use without reaching the host.
+import moduleSdkSource from "./vendor/module-sdk.production.js?raw";
 
 /**
  * Compiles AI-authored JSX in the browser so it can run inside the sandbox frame.
@@ -46,24 +51,27 @@ const VENDORED: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * An esbuild plugin that serves the vendored sources for the React specifiers and reports
- * anything else as an error, so the bundle is self-contained and cannot reach the network.
- * The module SDK is not vendored here: it is a workspace module with its own graph, and
- * resolving it is left to a later task; a course that imports it fails with a clear message.
+ * An esbuild plugin that serves the vendored sources for the React specifiers and the module
+ * SDK shim, and reports anything else as an error, so the bundle is self-contained and cannot
+ * reach the network.
  */
 function vendoredPlugin(): esbuild.Plugin {
   return {
-    name: "vendored-react",
+    name: "vendored-react-and-sdk",
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
         if (VENDORED.has(args.path)) return { path: args.path, namespace: "vendored" };
         if (args.path === "@app/module-sdk") {
-          return { errors: [{ text: "The module SDK is not yet available inside the sandbox" }] };
+          return { path: "module-sdk", namespace: "sdk-vendor" };
         }
         return { errors: [{ text: `Import "${args.path}" is not allowed. Only ${[...ALLOWED_IMPORTS].join(", ")} can be imported.` }] };
       });
       build.onLoad({ filter: /.*/, namespace: "vendored" }, (args) => ({
         contents: VENDORED.get(args.path)!,
+        loader: "js",
+      }));
+      build.onLoad({ filter: /.*/, namespace: "sdk-vendor" }, () => ({
+        contents: moduleSdkSource,
         loader: "js",
       }));
     },

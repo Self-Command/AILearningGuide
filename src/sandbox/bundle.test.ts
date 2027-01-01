@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { bundleJsx as BundleJsx, initBundler as InitBundler } from "./bundler";
+import { LabSurface } from "./vendor-module-sdk";
 
 /**
  * Two jsdom quirks stand between esbuild-wasm and Vitest, handled here so neither touches
@@ -85,5 +88,34 @@ describe("bundleJsx", () => {
     const result = await bundleJsx("export default () => <button onClick={() => import(\"lodash\")}>x</button>;");
     expect("error" in result).toBe(true);
     if ("error" in result) expect(result.error).toMatch(/lodash/);
+  });
+  it("resolves @app/module-sdk to the vendored shim and bundles it in", async () => {
+    const result = await bundleJsx(
+      'import { LabSurface, RangeControl } from "@app/module-sdk";\nexport default () => <LabSurface label="Heatmap"><RangeControl label="Rate" value={1} min={0} max={2} step={0.5} onChange={() => {}} /></LabSurface>;',
+    );
+    expect("error" in result && result.error).toBeFalsy();
+    // The shim's primitives are inlined (its LabSurface writes the data attribute the host
+    // scans for) and nothing is left as a runtime require().
+    expect("code" in result && result.code).toContain("data-lab-surface");
+    expect("code" in result && result.code).not.toMatch(/\brequire\s*\(/);
+  });
+  it("rejects a name the shim does not export", async () => {
+    const result = await bundleJsx('import { useTeachingTransformer } from "@app/module-sdk";\nexport default () => <p>{useTeachingTransformer}</p>;');
+    expect("error" in result).toBe(true);
+    if ("error" in result) {
+      // The shim is a real ES module, so esbuild names the missing export rather than
+      // silently resolving it to undefined.
+      expect(result.error).toMatch(/useTeachingTransformer/);
+      expect(result.error).toMatch(/No matching export/i);
+    }
+  });
+  it("renders LabSurface without a CardInfoProvider", () => {
+    const html = renderToStaticMarkup(
+      createElement(LabSurface, { label: "Bare card", children: createElement("p", null, "inside") }),
+    );
+    expect(html).toContain('data-lab-surface="Bare card"');
+    // No registered explanation means no info trigger, and no crash.
+    expect(html).not.toContain("card-info-trigger");
+    expect(html).toContain("inside");
   });
 });
