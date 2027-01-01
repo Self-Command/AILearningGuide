@@ -74,4 +74,9 @@ describe("toThreadMessageLike", () => {
     });
     expect(toThreadMessageLike(message([{ type: "text", text: "" }]), 0).status).toEqual({ type: "complete", reason: "stop" });
   });
+
+  it("gives a user turn no status: assistant-ui rejects one on non-assistant messages", () => {
+    const like = toThreadMessageLike(message([{ type: "text", text: "hi" }], { role: "user" }), 0);
+    expect("status" in like).toBe(false);
+  });
 });

@@ -375,6 +375,16 @@ export function useChatRuntime(deps: ChatRuntimeDeps): AssistantRuntime {
   useEffect(() => {
     onApprovalGate?.(approval);
   }, [approval, onApprovalGate]);
-  const adapter = useMemo(() => buildChatAdapter(state.current), []);
+  // assistant-ui's external-store runtime re-reads `messages` only when it is handed a NEW
+  // adapter object (it diffs by reference in its layout effect). Rebuilding on the host's
+ // message/isRunning change is what makes a sent message and its streamed reply appear; a
+  // build-once adapter left the thread showing its empty state forever.
+  const adapter = useMemo(
+    () => buildChatAdapter(state.current),
+    // `state.current.deps` is refreshed every render (above); these two fields are what the
+    // runtime needs to see change. eslint is told the deps are intentional.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deps.messages, deps.isRunning],
+  );
   return useExternalStoreRuntime<ChatMessage>(adapter);
 }

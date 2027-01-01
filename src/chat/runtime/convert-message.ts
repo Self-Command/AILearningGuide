@@ -70,16 +70,21 @@ export function toThreadMessageLike(message: ChatMessage, _idx: number): ThreadM
   const content = message.parts
     .map((part) => toPart(part, message.parts))
     .filter((part): part is LikePart => part !== null);
+  // assistant-ui rejects a `status` on anything but an assistant message ("status is only
+  // supported for assistant messages"); a user's turn has none to report.
+  const status =
+    message.role !== "assistant"
+      ? undefined
+      : message.status === "streaming"
+        ? { type: "running" as const }
+        : message.status === "error"
+          ? { type: "incomplete" as const, reason: "error" as const }
+          : { type: "complete" as const, reason: "stop" as const };
   return {
     id: message.id,
     role: message.role,
     content,
     createdAt: new Date(message.createdAt),
-    status:
-      message.status === "streaming"
-        ? { type: "running" }
-        : message.status === "error"
-          ? { type: "incomplete", reason: "error" }
-          : { type: "complete", reason: "stop" },
+    ...(status ? { status } : {}),
   };
 }
