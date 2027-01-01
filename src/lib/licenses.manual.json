@@ -395,6 +395,23 @@
       "basis": "Cargo.toml and LICENSE-MIT of the crate"
     },
     {
+      "id": "crate:rmcp",
+      "crate": "rmcp",
+      "name": "rmcp",
+      "kind": "Rust crate",
+      "group": "runtime",
+      "secondary": true,
+      "delivery": "bundled",
+      "usedFor": "Talks to Model Context Protocol servers from the desktop app so their tools can be offered to the chat model.",
+      "licence": "Apache-2.0",
+      "textIds": ["Apache-2.0"],
+      "copyright": ["Copyright (c) 2025 Model Context Protocol Contributors"],
+      "holder": "Model Context Protocol Contributors",
+      "url": "https://github.com/modelcontextprotocol/rust-sdk",
+      "status": "verified",
+      "basis": "Cargo.toml license field of the crate (Apache-2.0); the crate ships a single LICENSE file"
+    },
+    {
       "id": "crate:reqwest",
       "crate": "reqwest",
       "name": "reqwest",
