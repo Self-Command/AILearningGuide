@@ -111,6 +111,7 @@ function Harness({
   thread,
   onThreadSwitched,
   buildRequest,
+  context,
   expose,
 }: {
   transport: ChatTransport;
@@ -118,6 +119,7 @@ function Harness({
   thread: ChatThread;
   onThreadSwitched?: (t: ChatThread) => void;
   buildRequest?: ChatRuntimeDeps["buildRequest"];
+  context?: ChatRuntimeDeps["context"];
   expose: (api: {
     messages: ChatMessage[];
     isRunning: boolean;
@@ -134,7 +136,7 @@ function Harness({
     setMessages: (next) => setMessages(Array.from(next)),
     transport,
     repository,
-    context: undefined,
+    context,
     buildRequest:
       buildRequest ??
       ((msgs, abortSignal) => ({ threadId: thread.id, messages: Array.from(msgs), moduleId: null, model: {} as never, providerId: "openai", modelId: "m", abortSignal })),
@@ -309,5 +311,53 @@ describe("useChatRuntime", () => {
     expect(textOf(assistant)).toContain("Re-enter your API key");
     expect(api!.isRunning).toBe(false);
     expect(stream).not.toHaveBeenCalled();
+  });
+
+  it("forwards the scoped lab context into the transport request", async () => {
+    // ThreadView builds the lab context and hands it to the runtime; the runtime is the only
+    // place that can attach it to the request. Without this the transport would send an
+    // empty-context prompt on both platforms and "About <lab>" would be silently dead.
+    const context = { moduleTitle: "Attention", mode: "plain" as const, objectives: ["o"], currentStep: "Step 1", stateJson: "{}" };
+    const { transport } = manualTransport();
+    const { repo } = fakeRepository();
+    const thread = await repo.createThread({ title: "T", moduleId: "attention", backend: "openai" });
+    const stream = vi.fn(transport.stream);
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(
+      <Harness
+        transport={{ ...transport, stream }}
+        repository={repo}
+        thread={thread}
+        onThreadSwitched={undefined}
+        context={context}
+        expose={(a) => (api = a)}
+      />,
+    );
+    await act(async () => {
+      await api!.send("hello");
+    });
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(stream.mock.calls[0][0].context).toEqual(context);
+  });
+
+  it("leaves the request context undefined when the runtime has none", async () => {
+    const { transport } = manualTransport();
+    const { repo } = fakeRepository();
+    const thread = await repo.createThread({ title: "T", moduleId: null, backend: "openai" });
+    const stream = vi.fn(transport.stream);
+    let api!: Parameters<Parameters<typeof Harness>[0]["expose"]>[0];
+    render(
+      <Harness
+        transport={{ ...transport, stream }}
+        repository={repo}
+        thread={thread}
+        onThreadSwitched={undefined}
+        expose={(a) => (api = a)}
+      />,
+    );
+    await act(async () => {
+      await api!.send("hello");
+    });
+    expect(stream.mock.calls[0][0].context).toBeUndefined();
   });
 });

@@ -67,7 +67,8 @@ export function CloudProviderSettings() {
     let cancelled = false;
     void Promise.all([
       secretStore().has(providerChoice),
-      // stage 3: chat transport — provider config lives in Rust until ChatTransport lands.
+      // stage 3 remainder: desktop-only provider config read (the Rust row is the desktop source
+      // of truth); a Rust list/test proxy is a stage-5 follow-up, so this stays on invoke.
       desktop()
         ? invoke<ProviderConfig | null>("get_provider_config", { provider: providerChoice }).catch(() => null)
         : Promise.resolve(null),
@@ -139,7 +140,8 @@ export function CloudProviderSettings() {
       baseUrl: provider.needsBaseUrl ? baseUrl.trim() : null,
     };
     try {
-      // stage 3: chat transport — connection testing moves to ChatTransport.
+      // stage 3 remainder: desktop-only connection test (the Rust side holds the key and runs
+      // the probe); a browser-side test already exists above for Web, so this stays on invoke.
       const result = desktop()
         ? await invoke<ProviderTestResult>("test_provider_connection", { request })
         : await testProviderInBrowser(request);

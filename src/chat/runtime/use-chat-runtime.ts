@@ -119,7 +119,9 @@ async function startRun(
     return;
   }
   const handle = deps.transport.stream(
-    { ...request, threadId: thread.id, abortSignal: controller.signal },
+    // The scoped lab context is the runtime's to attach: ThreadView builds it, the transport
+    // reads it off the request, and nothing else sits between the two.
+    { ...request, threadId: thread.id, abortSignal: controller.signal, context: deps.context },
     {
       onPart: (part) => {
         if (part.type !== "text" && part.type !== "reasoning") return;

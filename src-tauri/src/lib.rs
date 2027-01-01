@@ -432,7 +432,9 @@ fn append_chat_message(
 
 /// Inserts the message, or when a row with the same id exists (a streaming reply being
 /// persisted in place, or an edited message), updates it. Bumps the session's `updated_at`
-/// in the same transaction either way.
+/// in the same transaction either way. The update deliberately sets all six payload columns,
+/// `session_id` included, so a message can be moved between threads by re-appending it with a
+/// new session — the thread id is the caller's to choose, not frozen at first insert.
 fn append_chat_message_in(
     db: &mut Connection,
     message: &ChatMessageRecord,
