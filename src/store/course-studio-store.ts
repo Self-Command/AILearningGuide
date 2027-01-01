@@ -10,6 +10,7 @@ import {
   type StudioDeps,
 } from "@app/course-studio/pipeline";
 import { toPackage } from "@app/course-studio/to-package";
+import { parseRegenerateTarget } from "@app/course-studio/regenerate-target";
 import type { StudioState, StudioStep } from "@app/course-studio/types";
 import type { OutlineData } from "@app/course-studio/types";
 import type { ModelSlot } from "@app/platform/provider-config";
@@ -73,7 +74,8 @@ interface CourseStudioState {
   runStep(step: StudioStep): Promise<void>;
   confirmA(): void;
   confirmB(): void;
-  regenerate(target: RegenerateTarget): Promise<void>;
+  /** Accepts a step name, a `{ mode, sectionHeading }` object, or the `"<mode>/<heading>"` form the UI emits. */
+  regenerate(target: RegenerateTarget | string): Promise<void>;
   dismiss(): void;
   setBrief(brief: Brief): void;
   setUserCourseCount(count: number): void;
@@ -129,9 +131,17 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
   regenerate: async (target) => {
     const current = get().state;
     if (!current) return;
+    // The UI hands over "<mode>/<heading>"; the pipeline would read that as a STEP name. Parse here so
+    // every caller (UI, chat tool, tests) reaches the pipeline with the same resolved target.
+    const resolved =
+      typeof target === "string" ? parseRegenerateTarget(target) : target;
+    if (!resolved) {
+      set({ error: `Unknown regenerate target "${target}". Use a step name or "<mode>/<heading>".` });
+      return;
+    }
     set({ busy: true, error: null });
     try {
-      const next = await regenerate(current, target, await depsFor());
+      const next = await regenerate(current, resolved, await depsFor());
       set({ state: next, busy: false });
     } catch (error) {
       set({ busy: false, error: error instanceof Error ? error.message : String(error) });

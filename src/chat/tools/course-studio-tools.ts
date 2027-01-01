@@ -1,7 +1,7 @@
 import { z } from "zod";
-import type { ExplanationMode } from "@app/lib/course-validator/types";
 import type { Brief } from "@app/course-studio/prompts";
-import type { StudioState, StudioStep } from "@app/course-studio/types";
+import { parseRegenerateTarget, STUDIO_MODES, STUDIO_STEPS } from "@app/course-studio/regenerate-target";
+import type { StudioState } from "@app/course-studio/types";
 import type { RegenerateTarget } from "@app/store/course-studio-store";
 import type { ToolDefinition, ToolResult } from "./types";
 
@@ -14,13 +14,12 @@ export interface CourseStudioStoreSlice {
     start(slug: string, title: string, brief: Brief): Promise<void>;
     confirmA(): void;
     confirmB(): void;
-    regenerate(target: RegenerateTarget): Promise<void>;
+    regenerate(target: RegenerateTarget | string): Promise<void>;
   };
 }
 
-/** Pipeline order. `satisfies` makes a new `StudioStep` member a compile error here instead of a silent gap. */
-const STEP_NAMES = ["outline", "research", "content", "lab", "checkpoint"] as const satisfies readonly StudioStep[];
-const MODES: readonly ExplanationMode[] = ["simple", "plain", "standard"];
+const STEP_NAMES = STUDIO_STEPS;
+const MODES = STUDIO_MODES;
 
 /** `how attention heads work` → `How Attention Heads Work`; stopwords are kept so the title reads naturally. */
 export function titleFromTopic(topic: string): string {
@@ -77,16 +76,7 @@ export function briefFromText(text: string): Brief | null {
 
 /** `plain/What to notice` → `{ mode, sectionHeading }`; a bare step name passes through; else null. */
 export function regenerateTargetFrom(target: string): RegenerateTarget | null {
-  const trimmed = target.trim();
-  if (!trimmed) return null;
-  if ((STEP_NAMES as readonly string[]).includes(trimmed)) return trimmed as StudioStep;
-  const slash = trimmed.indexOf("/");
-  if (slash > 0) {
-    const mode = trimmed.slice(0, slash).trim() as ExplanationMode;
-    const sectionHeading = trimmed.slice(slash + 1).trim();
-    if (MODES.includes(mode) && sectionHeading) return { mode, sectionHeading };
-  }
-  return null;
+  return parseRegenerateTarget(target);
 }
 
 function pluralIssues(count: number): string {

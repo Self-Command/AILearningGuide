@@ -1,4 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { runContent } from "@app/course-studio/steps/content";
+import { createStudioState, type StudioDeps } from "@app/course-studio/pipeline";
+import type { StudioState } from "@app/course-studio/types";
 import type { StepResult, StudioStep } from "@app/course-studio/types";
 import type { useCourseStudioStore as UseCourseStudioStore, setStudioDepsForTests as SetDeps } from "./course-studio-store";
 
@@ -64,8 +67,68 @@ describe("useCourseStudioStore", () => {
     useCourseStudioStore.getState().dismiss();
     expect(useCourseStudioStore.getState().state).toBeNull();
   });
+
+  it('regenerate parses "<mode>/<heading>" so only that section reruns', async () => {
+    const sectionCalls: Array<{ mode: string; sectionHeading: string }> = [];
+    const before: StudioState = {
+      ...createStartedState(),
+      sections: {
+        simple: { "What to notice": "simple notice" },
+        plain: { "What to notice": "old plain notice", "What it is": "plain is" },
+        standard: { "What to notice": "standard notice" },
+      },
+    };
+    setStudioDepsForTests(async () => ({
+      model: null as never,
+      rung: "schema",
+      modules: [],
+      runners,
+      runSection: (async (state: Parameters<typeof runContent>[0], _deps: Parameters<typeof runContent>[1], target: Parameters<typeof runContent>[2]) => {
+        sectionCalls.push(target);
+        state.sections[target.mode][target.sectionHeading] = "new plain notice";
+        return { ok: true, data: "new plain notice" } as StepResult<string>;
+      }) as NonNullable<StudioDeps["runSection"]>,
+    }) as never);
+    useCourseStudioStore.setState({ state: before, busy: false, error: null });
+
+    await useCourseStudioStore.getState().regenerate("plain/What to notice");
+
+    expect(sectionCalls).toEqual([{ mode: "plain", sectionHeading: "What to notice" }]);
+    expect(calls).toEqual([]);
+    const after = useCourseStudioStore.getState().state;
+    expect(after?.sections.plain["What to notice"]).toBe("new plain notice");
+    expect(after?.sections.plain["What it is"]).toBe("plain is");
+    expect(after?.sections.simple["What to notice"]).toBe("simple notice");
+    expect(after?.sections.standard["What to notice"]).toBe("standard notice");
+    expect(useCourseStudioStore.getState().error).toBeNull();
+  });
+
+  it("regenerate reports an unparseable string instead of treating it as a step", async () => {
+    useCourseStudioStore.setState({ state: createStartedState(), busy: false, error: null });
+    await useCourseStudioStore.getState().regenerate("not-a-step");
+    expect(calls).toEqual([]);
+    expect(useCourseStudioStore.getState().error).toMatch(/Unknown regenerate target "not-a-step"/);
+  });
 });
 
 async function useCourseStoreStart() {
   await useCourseStudioStore.getState().start("my-lab", "My lab", { topic: "t", audience: "a" });
+}
+
+/** A state that already has an outline, so the section path's "outline must exist" precondition holds. */
+function createStartedState(): StudioState {
+  const state = createStudioState("my-lab", "My lab");
+  return {
+    ...state,
+    outline: {
+      slug: "my-lab",
+      title: "My lab",
+      tagline: "t",
+      objectives: ["o1"],
+      prerequisites: [],
+      glossary: Array.from({ length: 6 }, (_, i) => ({ term: `t${i}`, definition: `d${i}` })),
+      steps: ["a", "b", "c"],
+      stepInstructions: ["a", "b", "c"],
+    },
+  };
 }

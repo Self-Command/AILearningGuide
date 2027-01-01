@@ -135,6 +135,8 @@ describe("StudioPanel", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Plain/i }));
     expect(screen.getByText("Plain text.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Regenerate .*What to notice/i }));
+    // The UI hands the store the "<mode>/<heading>" string; the STORE parses it (the pipeline would
+    // otherwise read the string as a step name). The parse itself is pinned in the store's own tests.
     await waitFor(() => expect(regenerate).toHaveBeenCalledWith("plain/What to notice"));
   });
 
