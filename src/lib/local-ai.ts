@@ -1,55 +1,28 @@
-import { invoke } from "@tauri-apps/api/core";
+/**
+ * Compatibility surface: the local-model types now live in `src/platform/local-runtime.ts`
+ * and the platform gate lives in `src/platform/detect.ts`. This module keeps every name the
+ * app already imports so `App.tsx`, `Onboarding.tsx` and `local-ai.test.ts` compile unchanged.
+ */
+import { localRuntime } from "@app/platform";
+export type {
+  LocalAiProgress,
+  LocalAiState,
+  LocalAiStatus,
+  LocalChatChunk,
+  LocalChatRequest,
+} from "@app/platform";
 
-export type LocalAiState =
-  | "notInstalled"
-  | "installing"
-  | "ready"
-  | "running"
-  | "error";
+export const localAiAvailable = () => localRuntime().desktop;
 
-export interface LocalAiStatus {
-  state: LocalAiState;
-  engine: string;
-  engineVersion: string;
-  platform: string;
-  modelId: string;
-  modelName: string;
-  modelBytes: number;
-  modelSha256: string;
-  engineInstalled: boolean;
-  modelInstalled: boolean;
-  serverRunning: boolean;
-  port: number | null;
-  error: string | null;
-}
-
-export interface LocalAiProgress {
-  stage:
-    | "prepare"
-    | "engine"
-    | "model"
-    | "verify"
-    | "extract"
-    | "launch"
-    | "ready"
-    | "cancel"
-    | "error";
-  downloadedBytes: number;
-  totalBytes: number;
-  percent: number;
-  message: string;
-}
-
-export interface LocalChatChunk {
-  requestId: string;
-  content: string;
-  done: boolean;
-}
-
-export const localAiAvailable = () => Boolean(window.__TAURI_INTERNALS__);
-
-export async function getLocalAiStatus() {
-  return invoke<LocalAiStatus>("local_ai_status");
+/**
+ * Reads the local model status. Only meaningful on the desktop (callers gate on
+ * `localAiAvailable()`); the runtime answers `null` on the Web, which would mean a caller
+ * skipped that gate, so it is surfaced as an error rather than propagated as a null.
+ */
+export async function getLocalAiStatus(): Promise<import("@app/platform").LocalAiStatus> {
+  const status = await localRuntime().localAiStatus();
+  if (!status) throw new Error("Local model status is only available in the desktop app.");
+  return status;
 }
 
 /**

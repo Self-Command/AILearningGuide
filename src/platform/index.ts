@@ -3,3 +3,13 @@ export { desktopSecretStore, secretStore, webSecretStore } from "./secret-store"
 export type { InvokeFn, SecretStore } from "./secret-store";
 export { desktopSettingsSync, settingsSync, webSettingsSync } from "./settings-sync";
 export type { ProgressRecord, SettingsSync } from "./settings-sync";
+export { desktopLocalRuntime, localRuntime, webLocalRuntime } from "./local-runtime";
+export type {
+  LocalAiCommand,
+  LocalAiProgress,
+  LocalAiState,
+  LocalAiStatus,
+  LocalChatChunk,
+  LocalChatRequest,
+  LocalRuntime,
+} from "./local-runtime";

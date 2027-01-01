@@ -1,9 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
-
-const desktop = () => Boolean(window.__TAURI_INTERNALS__);
+import { localRuntime } from "@app/platform";
 
 export function canUseSpeech() {
-  return desktop() || typeof window !== "undefined" && "speechSynthesis" in window;
+  // Desktop can always speak (Rust engine with a Web Speech fallback); the Web needs the API.
+  return localRuntime().desktop || (typeof window !== "undefined" && "speechSynthesis" in window);
 }
 
 export function normalizeSpeechText(text: string) {
@@ -52,81 +51,14 @@ export function splitForSpeech(text: string, maxLength = 240) {
   return chunks;
 }
 
-let webCancelled = false;
-
-function pickVoice() {
-  const voices = window.speechSynthesis.getVoices();
-  const lang = (document.documentElement.lang || navigator.language || "en").toLowerCase();
-  const prefix = lang.slice(0, 2);
-  const local = voices.filter((voice) => voice.localService);
-  const pool = local.length > 0 ? local : voices;
-  return (
-    pool.find((voice) => voice.default && voice.lang.toLowerCase().startsWith(lang)) ??
-    pool.find((voice) => voice.default) ??
-    pool.find((voice) => voice.lang.toLowerCase().startsWith(prefix)) ??
-    pool[0] ??
-    null
-  );
-}
-
-function waitForVoices() {
-  if (window.speechSynthesis.getVoices().length > 0) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      window.speechSynthesis.removeEventListener("voiceschanged", done);
-      resolve();
-    };
-    window.speechSynthesis.addEventListener("voiceschanged", done);
-    window.setTimeout(done, 400);
-  });
-}
-
-function speakChunk(text: string, voice: SpeechSynthesisVoice | null) {
-  return new Promise<void>((resolve, reject) => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (voice) utterance.voice = voice;
-    utterance.onend = () => resolve();
-    utterance.onerror = (event) => {
-      if (event.error === "canceled" || event.error === "interrupted") resolve();
-      else reject(new Error(`Speech failed: ${event.error}`));
-    };
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
-async function speakWithWebApi(text: string) {
-  if (!("speechSynthesis" in window)) {
-    throw new Error("Speech is not available in this window.");
-  }
-  await waitForVoices();
-  const voice = pickVoice();
-  const chunks = splitForSpeech(text);
-  window.speechSynthesis.cancel();
-  for (const chunk of chunks) {
-    if (webCancelled) return;
-    await speakChunk(chunk, voice);
-  }
-}
-
+/** Stops whatever is reading. The cancel flag and the engine call live in the platform runtime. */
 export function stopSpeaking() {
-  webCancelled = true;
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-  if (desktop()) void invoke("stop_speaking").catch(() => undefined);
+  void localRuntime().stopSpeaking().catch(() => undefined);
 }
 
+/** Reads `text` aloud: the desktop engine first, the browser's speech synthesis as fallback. */
 export async function speakLesson(text: string) {
-  webCancelled = false;
   const cleaned = normalizeSpeechText(text);
   if (!cleaned) throw new Error("Nothing to read.");
-  if (desktop()) {
-    try {
-      await invoke("speak_text", { text: cleaned });
-      return;
-    } catch {
-      if (webCancelled) return;
-    }
-  }
-  await speakWithWebApi(cleaned);
+  await localRuntime().speak(cleaned);
 }

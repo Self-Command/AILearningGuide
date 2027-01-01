@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   AlertTriangle,
@@ -18,10 +17,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   formatBytes,
   getLocalAiStatus,
-  localAiAvailable,
   type LocalAiProgress,
   type LocalAiStatus,
 } from "@app/lib/local-ai";
+import { localRuntime } from "@app/platform";
 import { useAppStore } from "@app/store/app-store";
 
 const MODEL_BYTES = 1_280_835_840;
@@ -52,7 +51,8 @@ function statusLabel(status: LocalAiStatus) {
 }
 
 export function LocalModelSettings() {
-  const desktop = localAiAvailable();
+  const runtime = localRuntime();
+  const desktop = runtime.desktop;
   const setLocalModelReady = useAppStore((state) => state.setLocalModelReady);
   const [status, setStatus] = useState<LocalAiStatus>(emptyStatus);
   const [progress, setProgress] = useState<LocalAiProgress | null>(null);
@@ -102,7 +102,7 @@ export function LocalModelSettings() {
     setBusy(true);
     setMessage("");
     try {
-      applyStatus(await invoke<LocalAiStatus>(command));
+      applyStatus(await runtime.localAiCommand(command));
     } catch (error) {
       setMessage(String(error));
       await refresh();
@@ -124,7 +124,7 @@ export function LocalModelSettings() {
     });
     setStatus((current) => ({ ...current, state: "installing", error: null }));
     try {
-      applyStatus(await invoke<LocalAiStatus>("install_local_ai"));
+      applyStatus(await runtime.localAiCommand("install_local_ai"));
     } catch (error) {
       setMessage(String(error));
       await refresh();
@@ -137,7 +137,7 @@ export function LocalModelSettings() {
     if (!desktop) return;
     setMessage("Cancelling safely…");
     try {
-      await invoke("cancel_local_ai_install");
+      await runtime.cancelLocalAiInstall();
     } catch (error) {
       setMessage(String(error));
     }
@@ -148,7 +148,7 @@ export function LocalModelSettings() {
     setBusy(true);
     setMessage("");
     try {
-      applyStatus(await invoke<LocalAiStatus>("remove_local_ai"));
+      applyStatus(await runtime.localAiCommand("remove_local_ai"));
       setProgress(null);
       setMessage("Local engine and model removed.");
     } catch (error) {
