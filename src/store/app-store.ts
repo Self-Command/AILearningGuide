@@ -1,7 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ExplanationMode, ModuleState } from "@app/module-sdk";
+import { isDesktop, settingsSync } from "@app/platform";
 import type { SearchFocus } from "@app/search/types";
 import {
   checkpointScore,
@@ -155,10 +155,8 @@ export function fontScaleForStep(step: number) {
 }
 
 function syncSetting(key: string, value: unknown) {
-  if (!window.__TAURI_INTERNALS__) return;
-  void invoke("set_setting", { key, value: JSON.stringify(value) }).catch(() => {
-    // Local persistence remains the offline fallback if the desktop database is unavailable.
-  });
+  // Local persistence remains the offline fallback if the desktop database is unavailable.
+  void settingsSync().setSetting(key, value);
 }
 
 function clearAdditionalSystemPrompt(persisted: unknown, version: number) {
@@ -167,16 +165,13 @@ function clearAdditionalSystemPrompt(persisted: unknown, version: number) {
 }
 
 function syncProgress(moduleId: string, progress: ModuleProgress) {
-  if (!window.__TAURI_INTERNALS__) return;
-  void invoke("upsert_module_progress", {
-    progress: {
-      moduleId,
-      currentStep: progress.currentStep,
-      checkpointScore: checkpointScore(progress.checkpointResults, progress.checkpointResults.length),
-      completed: progress.completed,
-      updatedAt: progress.updatedAt,
-    },
-  }).catch(() => undefined);
+  void settingsSync().upsertProgress({
+    moduleId,
+    currentStep: progress.currentStep,
+    checkpointScore: checkpointScore(progress.checkpointResults, progress.checkpointResults.length),
+    completed: progress.completed,
+    updatedAt: progress.updatedAt,
+  });
 }
 
 function progressEntry(existing?: ModuleProgress): ModuleProgress {
@@ -205,7 +200,7 @@ export const useAppStore = create<AppState>()(
       searchOpen: false,
       searchFocus: null,
       // The web version starts in light theme; the desktop app follows the system.
-      theme: window.__TAURI_INTERNALS__ ? "system" : "light",
+      theme: isDesktop() ? "system" : "light",
       typeface: "sans",
       mode: "plain",
       fontStep: 1,
