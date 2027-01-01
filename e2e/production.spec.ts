@@ -50,6 +50,20 @@ const panel = (page: Page) => page.locator("aside.chat-panel[aria-label=Chat]");
 const composer = (page: Page) => panel(page).getByRole("textbox", { name: "Message" });
 
 /**
+ * Navigate like a first-time learner and clear the welcome tour the same way they would. Every
+ * test starts from a fresh browser profile, so the three-step tour (`role=dialog`, Onboarding.tsx)
+ * covers the page on the first visit; "Skip tour" is the control it offers.
+ */
+async function visit(page: Page, path: string) {
+  await page.goto(path);
+  const tour = page.getByRole("dialog").filter({ hasText: /Welcome to Discover AI/i });
+  if (await tour.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    await tour.getByRole("button", { name: "Skip tour" }).click();
+    await expect(tour).toBeHidden();
+  }
+}
+
+/**
  * A failed run is written INTO the assistant bubble as its text with `status: "error"`
  * (use-chat-runtime.ts:218, 258) — the bubble carries no error class. These are the runtime's
  * own auth messages, the ones a misconfigured provider produces; none may survive a passing run.
@@ -114,14 +128,14 @@ function escapeRegExp(text: string) {
 test.describe.configure({ mode: "serial" });
 
 test("the learning map loads with the 62 built-in labs", async ({ page }) => {
-  await page.goto("/");
+  await visit(page, "/");
   await expect(page.getByRole("heading", { name: "Learn AI." })).toBeVisible();
   await expect(page.getByText(/62 labs/).first()).toBeVisible();
   await shot(page, "learning-map");
 });
 
 test("the provider list offers every preset", async ({ page }) => {
-  await page.goto("/#/settings?tab=connection");
+  await visit(page, "/#/settings?tab=connection");
   await page.getByRole("button", { name: /^Provider\b/i }).click();
   const listbox = page.getByRole("listbox");
   await expect(listbox).toBeVisible();
@@ -135,13 +149,13 @@ test("the provider list offers every preset", async ({ page }) => {
 });
 
 test("a lab opens, its lesson renders, and the guide answers with the model", async ({ page }) => {
-  await page.goto("/#/attention");
+  await visit(page, "/#/attention");
   await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
   await expect(page.getByText(/After this lab, you can/)).toBeVisible();
   await shot(page, "lab-attention");
 
   // Configure the provider through Settings, as a user does.
-  await page.goto("/#/settings?tab=connection");
+  await visit(page, "/#/settings?tab=connection");
   await page.getByRole("button", { name: /^Provider\b/i }).click();
   await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(PROVIDER)}`, "i") }).click();
   await page.getByLabel(/API key/i).first().fill(API_KEY);
@@ -165,7 +179,7 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
   await shot(page, "settings-slots");
 
   // Back to the lab and ask the guide something the lesson answers.
-  await page.goto("/#/attention");
+  await visit(page, "/#/attention");
   await openChat(page);
   const reply = await ask(page, "In one sentence, why divide the scores by 8?");
   await expect(reply).not.toContainText(RUNTIME_ERROR);
@@ -175,14 +189,14 @@ test("a lab opens, its lesson renders, and the guide answers with the model", as
 
 test("web search is wired and returns a cited answer", async ({ page }) => {
   test.skip(!SEARCH_KEY, "E2E_SEARCH_KEY is not set — the search engine needs its own key");
-  await page.goto("/#/settings?tab=connection");
+  await visit(page, "/#/settings?tab=connection");
   const search = page.locator(".web-search-settings");
   await search.getByLabel(/Search engine/i).selectOption(process.env.E2E_SEARCH_ENGINE ?? "tavily");
   await search.getByLabel(/API key/i).fill(SEARCH_KEY);
   await search.getByRole("button", { name: "Save" }).click();
   await expect(search.getByRole("status")).toHaveText(/Saved/i, { timeout: 10_000 });
 
-  await page.goto("/#/attention");
+  await visit(page, "/#/attention");
   await openChat(page);
   await panel(page).getByRole("button", { name: "Web search" }).click();
   await expect(panel(page).getByRole("button", { name: "Web search" })).toHaveAttribute("aria-pressed", "true");
@@ -199,7 +213,7 @@ test("web search is wired and returns a cited answer", async ({ page }) => {
 
 test("the studio builds a course through the guide, the learner validates it, and it is installed", async ({ page }) => {
   test.setTimeout(20 * 60_000);
-  await page.goto("/#/attention");
+  await visit(page, "/#/attention");
   await openChat(page);
   await panel(page).getByRole("tab", { name: "Studio" }).click();
   await expect(page.getByText(/No course is in progress/)).toBeVisible();
@@ -238,7 +252,7 @@ test("the studio builds a course through the guide, the learner validates it, an
   await shot(page, "studio-validated");
 
   // Install from Settings → My courses; the button is enabled only for a validated package.
-  await page.goto("/#/settings?tab=courses");
+  await visit(page, "/#/settings?tab=courses");
   const install = page.getByRole("button", { name: "Install from studio" });
   await expect(install).toBeEnabled();
   await install.click();
@@ -250,7 +264,7 @@ test("the studio builds a course through the guide, the learner validates it, an
 });
 
 test("a built-in course still renders after everything above", async ({ page }) => {
-  await page.goto("/#/attention");
+  await visit(page, "/#/attention");
   await expect(page.getByRole("heading", { name: "Attention", exact: true })).toBeVisible();
   await expect(page.getByText(/After this lab, you can/)).toBeVisible();
   // The interactive lab area: `.explore-scroll[data-module=attention]` (ModuleWorkspace.tsx:377)
