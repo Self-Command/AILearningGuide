@@ -13,3 +13,5 @@ export type {
   LocalChatRequest,
   LocalRuntime,
 } from "./local-runtime";
+export { desktopWindowChrome, webWindowChrome, windowChrome } from "./window-chrome";
+export type { ChromeWindow, WindowChrome } from "./window-chrome";

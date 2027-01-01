@@ -1,4 +1,3 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Accessibility,
   Minus,
@@ -10,18 +9,12 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { explanationModeLabel, explanationModes } from "@app/module-sdk";
+import { windowChrome } from "@app/platform";
 import { IconButton } from "./IconButton";
 import { useAppStore } from "@app/store/app-store";
 
-async function withWindow(action: (window: ReturnType<typeof getCurrentWindow>) => Promise<void>) {
-  if (!window.__TAURI_INTERNALS__) return;
-  await action(getCurrentWindow());
-}
-
 export function TitleBar() {
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-  const isTauri = Boolean(window.__TAURI_INTERNALS__);
-  const useNativeMacChrome = isMac && isTauri;
+  const chrome = windowChrome();
   const {
     mode,
     setMode,
@@ -40,15 +33,15 @@ export function TitleBar() {
   return (
     <header
       className="titlebar"
-      data-mac-overlay={useNativeMacChrome || undefined}
+      data-mac-overlay={chrome.isNativeMacChrome() || undefined}
       data-tauri-drag-region
       onDoubleClick={(event) => {
         if ((event.target as HTMLElement).closest("button")) return;
-        void withWindow((appWindow) => appWindow.toggleMaximize());
+        void chrome.toggleMaximize();
       }}
       onMouseDown={(event) => {
         if (event.button !== 0 || (event.target as HTMLElement).closest("button, input")) return;
-        void withWindow((appWindow) => appWindow.startDragging());
+        void chrome.startDragging();
       }}
     >
       <div className="titlebar__left" data-tauri-drag-region>
@@ -118,15 +111,15 @@ export function TitleBar() {
         >
           <Accessibility />
         </IconButton>
-        {isTauri && !isMac && (
+        {chrome.desktop && !chrome.isNativeMacChrome() && (
           <div className="window-controls">
-            <IconButton label="Minimize window" tooltipAlign="end" onClick={() => void withWindow((appWindow) => appWindow.minimize())}>
+            <IconButton label="Minimize window" tooltipAlign="end" onClick={() => void chrome.minimize()}>
               <Minus />
             </IconButton>
-            <IconButton label="Maximize window" tooltipAlign="end" onClick={() => void withWindow((appWindow) => appWindow.toggleMaximize())}>
+            <IconButton label="Maximize window" tooltipAlign="end" onClick={() => void chrome.toggleMaximize()}>
               <Maximize2 />
             </IconButton>
-            <IconButton label="Close window" tooltipAlign="end" className="window-close" onClick={() => void withWindow((appWindow) => appWindow.close())}>
+            <IconButton label="Close window" tooltipAlign="end" className="window-close" onClick={() => void chrome.close()}>
               <X />
             </IconButton>
           </div>
