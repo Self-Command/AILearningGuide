@@ -40,6 +40,25 @@ export interface ProviderConfig {
   extraHeaders?: Record<string, string>;
 }
 
+/**
+ * One model as the vendor's list endpoint describes it, normalised across protocols. Every field
+ * beyond `id`/`displayName` is optional because vendors disagree on what they publish; discovery
+ * never invents a value it was not given.
+ */
+export interface ModelInfo {
+  id: string;
+  displayName: string;
+  contextWindow?: number;
+  maxOutput?: number;
+  inputModalities?: string[];
+  supportsTools?: boolean;
+  supportsStructuredOutput?: boolean;
+  supportsReasoning?: boolean;
+  /** USD per token, as OpenRouter reports it; absent for vendors that do not publish pricing. */
+  pricing?: { prompt: number; completion: number };
+  lifecycle?: string;
+}
+
 export type ChatPart =
   | { type: "text"; text: string }
   | { type: "reasoning"; text: string }
