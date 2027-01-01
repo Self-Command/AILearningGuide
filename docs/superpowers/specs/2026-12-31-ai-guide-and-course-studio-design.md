@@ -156,6 +156,11 @@
 • RPC：`MessageChannel` 握手 → 私有 port；`{v, type, id, cap, method, args}`；能力白名单；超时 5 s（训练类 30 s）；错误码 `CAP_DENIED | TIMEOUT | BAD_ARGS | BUSY | INTERNAL`。
 • `module-sdk` 拆为 `pure`（纯函数，打成 IIFE 注入 iframe，含 `tiny-lm` 纯计算）与 `host`（React 组件与 ONNX/3D，宿主渲染，经 RPC 以占位 + 覆盖层方式嵌入）。
 • 看门狗：iframe 心跳 1 s，宿主 3 s 未收到即销毁重建；重计算引导到宿主 Worker。
+• **Spike 实测修正（2026-12-31，Chrome/Edge/Firefox）**：
+  • 同一源下所有 `srcdoc` iframe 共享一个渲染进程，一个课件死循环会冻结页面上**全部**沙箱帧的心跳；宿主的看门狗必须按"整页重建"处理（今天已如此），spec 不得假设只有出问题的那一帧受影响。
+  • Chromium 系：看门狗能在 3 s 内重建；Firefox：主线程冻结后页内看门狗**无法恢复**。阶段 5 必须为 Firefox 补一条页外监督路径（Tauri 侧窗口重载，或能在冻结主线程下存活 Worker/`SharedWorker` 计时器），否则 Firefox 用户的课件卡死后无法自愈。
+  • 导航检测不能只依赖 wrapper 的第二次 `load` 计数：Firefox 的 `frame-src 'none'` 在导航发生前就拦截，宿主收不到 `navigated`。需在内层文档加 `beforeunload`/`unload` 钩子上报"导航尝试"，或把"导航尝试后心跳消失"视为导航。
+  • WebSocket 阻断在 Firefox 下报 `NS_ERROR_CONTENT_BLOCKED` 而非 `blocked:websocket`；探针与日志解析需按"任意 CSP 拒绝"而非固定字串判定。
 • 打包：`esbuild-wasm` 在浏览器内编译 JSX，依赖（react、react-dom、module-sdk pure）以随包 vendor 的 ESM 通过 importmap 提供，**不放行任何 CDN**。
 
 ### 5.5 多厂商与模型发现
