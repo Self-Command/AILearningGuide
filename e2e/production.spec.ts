@@ -108,7 +108,11 @@ async function visit(page: Page, path: string) {
   await page.goto(path);
   const ready = readyLocator(page, path);
   await expect(ready, `Route content for ${path} did not render`).toBeVisible({ timeout: 30_000 });
+  // The tour mounts in the render after the first route effect. Give it a bounded window to
+  // appear, then dismiss it with the same button a learner clicks; a slow bootstrap can no longer
+  // leave an inert overlay covering the next action.
   const tour = tourDialog(page);
+  await tour.waitFor({ state: "visible", timeout: 2_000 }).catch(() => undefined);
   if (await tour.isVisible().catch(() => false)) {
     stage(`dismiss welcome tour on ${path}`);
     await tour.getByRole("button", { name: "Skip tour" }).click();
@@ -254,15 +258,6 @@ test.beforeEach(async ({ page }) => {
     const line = `[pageerror] ${String(error)}`;
     remember(line);
     console.log(redact(line).slice(0, 300));
-  });
-  // A late welcome tour must never block an action indefinitely: if it appears while a click
-  // is waiting for actionability, dismiss it the same way a learner does.
-  await page.addLocatorHandler(tourDialog(page), async () => {
-    stage("welcome tour appeared late; dismissing it");
-    await page.evaluate(() => {
-      const skip = document.querySelector<HTMLElement>(".onboarding__skip");
-      if (skip) skip.click();
-    }).catch(() => undefined);
   });
 });
 
