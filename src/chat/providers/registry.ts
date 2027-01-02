@@ -16,7 +16,9 @@ export function browserBaseUrl(config: ProviderConfig): string {
   if (isDesktop()) return config.baseUrl;
   const preset = presetById(config.id);
   if (!preset?.baseUrl || preset.baseUrl.startsWith("http://localhost")) return config.baseUrl;
-  return `/provider-proxy/${config.id}`;
+  // The AI SDK parses the base url with `new URL()`, which rejects a relative path.
+  const origin = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+  return new URL(`/provider-proxy/${config.id}`, origin).toString().replace(/\/$/, "");
 }
 
 /**
