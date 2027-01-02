@@ -142,6 +142,12 @@ describe("contentPrompt", () => {
     const { prompt } = contentPrompt(outline, "plain", "What it is");
     expect(prompt).toContain(STYLE_EXCERPT);
   });
+
+  it("gives every section call a bounded length budget", () => {
+    const { prompt } = contentPrompt(outline, "simple", "What it is");
+    expect(prompt).toMatch(/4 to 7 short paragraphs/i);
+    expect(prompt).toMatch(/250 to 550 Chinese characters/i);
+  });
 });
 
 describe("labPrompt", () => {

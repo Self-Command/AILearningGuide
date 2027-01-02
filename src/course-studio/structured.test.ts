@@ -77,6 +77,37 @@ describe("generateStructured", () => {
     expect(calls).toHaveLength(2);
   });
 
+  it("stops after one shorter retry when a reply is still truncated", async () => {
+    const { model, calls } = scriptedModel('{"cut":', '{"cut":', JSON.stringify(good));
+    await expect(generateStructured({ ...deps({ rung: "json-object" }), model }))
+      .rejects.toBeInstanceOf(StructuredOutputError);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("asks GLM-5 models for low reasoning effort", async () => {
+    const model = new MockLanguageModelV4({
+      provider: "zhipu",
+      modelId: "glm-5.4",
+      doGenerate: async () => ({
+        content: [{ type: "text" as const, text: JSON.stringify(good) }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+    });
+    await generateStructured({ ...deps({ rung: "json-object" }), model });
+    expect(model.doGenerateCalls[0]?.reasoning).toBe("low");
+  });
+
+  it("leaves non-GLM models at the provider default reasoning effort", async () => {
+    const { model } = scriptedModel(JSON.stringify(good));
+    await generateStructured({ ...deps({ rung: "json-object" }), model });
+    expect(model.doGenerateCalls[0]?.reasoning).toBeUndefined();
+  });
+
   it("returns the parsed object on the strict rung and reports the rung", async () => {
     const { model, calls } = scriptedModel(JSON.stringify(good));
     const result = await generateStructured<Outline>({ ...deps(), model });

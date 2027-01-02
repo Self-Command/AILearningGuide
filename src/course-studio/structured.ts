@@ -19,6 +19,15 @@ export interface StructuredIssue {
   message: string;
 }
 
+/**
+ * GLM-5.x forces thinking on and defaults `reasoning_effort` to `max`, which burns output
+ * tokens and latency before a short section JSON is written. Structured course generation is a
+ * bounded writing task, so ask the vendor for the lowest supported effort on that model family.
+ */
+function reasoningOptions(model: LanguageModelV4): { reasoning?: "low" } {
+  return /^glm-5(?:[.-]|$)/i.test(model.modelId ?? "") ? { reasoning: "low" } : {};
+}
+
 export class StructuredOutputError extends Error {
   readonly issues: StructuredIssue[];
   /** Every round's issues, oldest first — the last entry equals `issues`. */
@@ -124,7 +133,10 @@ export async function generateStructured<T>({
   maxRepair = 2,
   signal,
 }: GenerateStructuredOptions<T>): Promise<GenerateStructuredResult<T>> {
-  const truncated = { issues: [{ path: "(root)", message: `The reply reached the ${MAX_OUTPUT_TOKENS} token limit. Return a shorter, complete JSON object with all required fields.` }] };
+  const truncated = {
+    issues: [{ path: "(root)", message: `The reply reached the ${MAX_OUTPUT_TOKENS} token limit. Return a shorter, complete JSON object with all required fields.` }],
+    truncated: true as const,
+  };
   const parseReply = (text: string) => {
     try {
       return validate(parseJson(text), schema);
@@ -137,7 +149,7 @@ export async function generateStructured<T>({
   // the base ONCE so the first attempt and every repair prompt both carry it; for the other rungs
   // the base is the prompt unchanged.
   const base = rung === "none" ? withEmbeddedSchema(prompt, jsonSchema) : prompt;
-  const attempt = async (repairPrompt: string | null): Promise<{ value: T } | { issues: StructuredIssue[] }> => {
+  const attempt = async (repairPrompt: string | null): Promise<{ value: T } | { issues: StructuredIssue[]; truncated?: true }> => {
     if (signal?.aborted) {
       signal.throwIfAborted();
     }
@@ -154,6 +166,7 @@ export async function generateStructured<T>({
           maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           abortSignal: signal,
+          ...reasoningOptions(model),
         });
         if (result.finishReason === "length") return truncated;
         return { value: result.output as T };
@@ -166,6 +179,7 @@ export async function generateStructured<T>({
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         maxRetries: 0,
         abortSignal: signal,
+        ...reasoningOptions(model),
       });
       if (result.finishReason === "length") return truncated;
       return rung === "json-object" ? validate(result.output, schema) : parseReply(result.text);
@@ -183,13 +197,17 @@ export async function generateStructured<T>({
 
   let issues = first.issues;
   const history: StructuredIssue[][] = [issues];
+  // A length cut means the same prompt is still too large; one shorter retry is useful, while
+  // repeating it again just burns another full model call.
+  const repairLimit = first.truncated ? Math.min(maxRepair, 1) : maxRepair;
   let rounds = 0;
-  while (rounds < maxRepair) {
+  while (rounds < repairLimit) {
     rounds += 1;
     const next = await attempt(repairPromptFor(base, issues));
     if ("value" in next) return { value: next.value, repairRounds: rounds, rungUsed: rung };
     issues = next.issues;
     history.push(issues);
+    if (next.truncated) break;
   }
   throw new StructuredOutputError(history);
 }

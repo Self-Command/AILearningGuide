@@ -241,6 +241,8 @@ export function contentPrompt(
       ...(material.length > 0 ? [...material, ""] : []),
       rules.join("\n"),
       "",
+      "Keep the section focused: aim for 4 to 7 short paragraphs (about 250 to 550 Chinese characters, or 180 to 400 English words). Do not pad, repeat the reference, or add material outside this heading.",
+      "",
       'Return a JSON object { "markdown": "..." } holding only the body of this section (no heading line, no frontmatter). Use short paragraphs, ### subheadings and lists where they help; do not add either marker unless the rules above ask for it.',
     ].join("\n"),
   };
