@@ -133,7 +133,10 @@ describe("course studio tools", () => {
   });
 
   it("course_start derives a slug and title from the brief and runs the outline", async () => {
-    const { store, calls } = fakeStore(null);
+    const { store, calls, setState } = fakeStore(null);
+    vi.mocked(store.getState().start).mockImplementation(async () => {
+      setState(stateWith({ statuses: { ...stateWith().statuses, outline: "done" } }));
+    });
     const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
     const { result } = await run(tool, { brief: "How attention heads route information" });
     expect(calls.start).toHaveBeenCalledWith(
@@ -195,6 +198,33 @@ describe("course studio tools", () => {
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/brief/i);
     expect(calls.start).not.toHaveBeenCalled();
+  });
+
+  it("course_start does not report success when the outline step did not finish", async () => {
+    const { store, setState } = fakeStore(null);
+    vi.mocked(store.getState().start).mockImplementation(async () => {
+      setState(
+        stateWith({
+          statuses: { ...stateWith().statuses, outline: "error" },
+          issues: [{ code: "studio/provider", path: "outline", message: "network down" }],
+        }),
+      );
+    });
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "Attention" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/did not complete/i);
+    expect(result.text).toMatch(/error/i);
+    expect(result.text).not.toMatch(/outline generated/i);
+  });
+
+  it("course_start reports a missing snapshot instead of claiming an outline exists", async () => {
+    const { store } = fakeStore(null);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const { result } = await run(tool, { brief: "Attention" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/did not complete/i);
+    expect(result.text).toMatch(/missing/i);
   });
 
   it("course_start reports the store's error instead of a stale success when the outline step fails", async () => {
@@ -302,7 +332,20 @@ describe("course studio tools", () => {
   });
 
   it("course_confirm B succeeds when the validator is clean", async () => {
-    const initial = stateWith({ confirmedA: true });
+    const initial = completedCourse(stateWith({
+      outline: {
+        slug: "my-lab",
+        title: "My Lab",
+        tagline: "A test course",
+        objectives: ["Explain the test"],
+        prerequisites: [],
+        glossary: [{ term: "test", definition: "A check" }],
+        steps: ["Explore"],
+        stepInstructions: ["Open the lab"],
+      },
+      confirmedA: true,
+      statuses: Object.fromEntries(STEPS.map((step) => [step, "done"])) as StudioState["statuses"],
+    }));
     const confirmB = vi.fn(() => setState({ ...initial, confirmedB: true }));
     const { store, setState } = fakeStoreWithErrors(initial);
     vi.mocked(store.getState().confirmB).mockImplementation(confirmB);
@@ -311,6 +354,31 @@ describe("course studio tools", () => {
     expect(confirmB).toHaveBeenCalledOnce();
     expect(result.isError).toBeFalsy();
     expect(result.text).toMatch(/confirmed|ready/i);
+  });
+
+  it("course_confirm B does not trust a confirmedB flag on an incomplete course", async () => {
+    const initial = stateWith({
+      confirmedA: true,
+      confirmedB: true,
+      statuses: { ...stateWith().statuses, outline: "done" },
+    });
+    const { store } = fakeStore(initial);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_confirm")!;
+    const { result } = await run(tool, { point: "B" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/not ready/i);
+  });
+
+  it("course_status reports confirmed B only when the course is actually validated", async () => {
+    const initial = stateWith({
+      confirmedA: true,
+      confirmedB: true,
+      statuses: { ...stateWith().statuses, outline: "done" },
+    });
+    const { store } = fakeStore(initial);
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_status")!;
+    const { result } = await run(tool, {});
+    expect(result.text).toMatch(/confirmed B: no/i);
   });
 
   it("course_confirm rejects an unknown point", async () => {

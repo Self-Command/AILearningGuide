@@ -25,6 +25,10 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:4173",
     headless: true,
     viewport: { width: 1440, height: 900 },
+    // Every UI action and navigation is bounded: a missing or blocked control must fail the
+    // acceptance run with diagnostics instead of waiting until the whole test times out.
+    actionTimeout: 30_000,
+    navigationTimeout: 60_000,
     screenshot: "only-on-failure",
     // The live run receives a real provider key and the trace captures network
     // payloads and browser storage. Keep it off so a failed artifact can never

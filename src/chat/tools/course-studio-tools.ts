@@ -1,7 +1,12 @@
 import { z } from "zod";
 import type { Brief } from "@app/course-studio/prompts";
 import { parseRegenerateTarget, STUDIO_MODES, STUDIO_STEPS } from "@app/course-studio/regenerate-target";
-import { isContentComplete, isSectionComplete, isSectionModeComplete } from "@app/course-studio/pipeline";
+import {
+  isContentComplete,
+  isCourseValidated,
+  isSectionComplete,
+  isSectionModeComplete,
+} from "@app/course-studio/pipeline";
 import type { StudioState } from "@app/course-studio/types";
 import { LESSON_HEADINGS } from "@app/course-studio/lesson";
 import type { RegenerateTarget } from "@app/store/course-studio-store";
@@ -105,7 +110,7 @@ export function statusText(state: StudioState): string {
   lines.push(...sections);
   lines.push(`issues: ${state.issues.length}`);
   lines.push(`confirmed A: ${state.confirmedA ? "yes" : "no"}`);
-  lines.push(`confirmed B: ${state.confirmedB ? "yes" : "no"}`);
+  lines.push(`confirmed B: ${isCourseValidated(state) ? "yes" : "no"}`);
   return lines.join("\n");
 }
 
@@ -156,6 +161,9 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
           `Started "${title}" but the outline is parked (needs-human) with ${pluralIssues(issues)}. ` +
             "Edit the outline or call course_regenerate with target \"outline\".",
         );
+      }
+      if (!snapshot || snapshot.statuses.outline !== "done") {
+        return fail(`Outline did not complete (status: ${snapshot?.statuses.outline ?? "missing"}).`);
       }
       return ok(
         `Started "${title}" — outline generated, ${pluralIssues(issues)}. Confirm the outline to continue.`,
@@ -217,7 +225,7 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
         if (after.error) return fail(after.error);
         const confirmed = after.state;
         if (!confirmed) return fail("The course disappeared while confirming.");
-        if (!confirmed.confirmedB || confirmed.issues.length > 0) {
+        if (!isCourseValidated(confirmed)) {
           return fail(`Not ready: ${pluralIssues(confirmed.issues.length || 1)} remain`);
         }
         return ok("Final preview confirmed. The course is ready to install.");

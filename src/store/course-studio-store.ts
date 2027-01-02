@@ -3,11 +3,13 @@ import { openDB } from "idb";
 import type { ExplanationMode } from "@app/lib/course-validator/types";
 import type { Brief } from "@app/course-studio/prompts";
 import {
+  canValidateCourse,
   confirmA,
   confirmB,
   createStudioState,
   invalidateAfter,
   isContentComplete,
+  isCourseValidated,
   isSectionModeComplete,
   recoverStudioDraft,
   regenerate,
@@ -156,10 +158,6 @@ function errorMessage(error: unknown): string {
 
 function canWrite(state: StudioState): boolean {
   return Boolean(state.outline && state.confirmedA && state.statuses.research === "done");
-}
-
-function canValidate(state: StudioState): boolean {
-  return canWrite(state) && STUDIO_STEPS.every((step) => state.statuses[step] === "done") && isContentComplete(state);
 }
 
 type Job = { controller: AbortController; saved: StudioState };
@@ -348,7 +346,7 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => {
     confirmB: () => {
       const current = get().state;
       if (!current || locked()) return;
-      if (!canValidate(current)) {
+      if (!canValidateCourse(current)) {
         set({ error: "Finish the lesson sections, lab and checkpoint before validating." });
         return;
       }
@@ -395,11 +393,11 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => {
       const current = store.state;
       if (!current || store.busy || !current.references[index]) return store;
       const references = current.references.filter((_, position) => position !== index);
-      return { state: { ...current, references, confirmedA: false, confirmedB: false } };
+      return { state: { ...invalidateAfter(current, "outline"), step: "research", references, confirmedA: false, issues: [] } };
     }),
     toPackage: () => {
       const { state, busy, userCourseCount } = get();
-      return state?.confirmedB && !busy && canValidate(state) ? toPackage(state, userCourseCount) : null;
+      return state && !busy && isCourseValidated(state) ? toPackage(state, userCourseCount) : null;
     },
   };
 });

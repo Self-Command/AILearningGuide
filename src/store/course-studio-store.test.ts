@@ -476,6 +476,58 @@ describe("useCourseStudioStore", () => {
     expect(useCourseStudioStore.getState().error).toMatch(/section/i);
   });
 
+  it("removing a reference invalidates research, content, lab, checkpoint and both confirmations", () => {
+    const before = readyForSections(true);
+    before.references = [
+      { authors: "A", title: "One", source: "S", year: 2020, url: "https://example.com/1", note: "n" },
+      { authors: "B", title: "Two", source: "S", year: 2021, url: "https://example.com/2", note: "n" },
+    ];
+    before.issues = [];
+    useCourseStudioStore.setState({ state: before, busy: false, error: null });
+    expect(useCourseStudioStore.getState().toPackage()).not.toBeNull();
+
+    useCourseStudioStore.getState().removeReference(0);
+
+    const after = useCourseStudioStore.getState().state!;
+    expect(after.references.map((reference) => reference.title)).toEqual(["Two"]);
+    expect(after.confirmedA).toBe(false);
+    expect(after.confirmedB).toBe(false);
+    expect(after.statuses).toMatchObject({
+      outline: "done",
+      research: "idle",
+      content: "idle",
+      lab: "idle",
+      checkpoint: "idle",
+    });
+    expect(after.sectionProgress).toEqual({});
+    expect(after.lab).toBeUndefined();
+    expect(after.checkpoint).toBeUndefined();
+    expect(after.issues).toEqual([]);
+    expect(after.step).toBe("research");
+    expect(useCourseStudioStore.getState().toPackage()).toBeNull();
+  });
+
+  it("clears a stale confirmedB when a restored draft no longer completes the course", async () => {
+    const name = "studio-stale-confirmed-b-test";
+    const stale = readyForSections(true);
+    delete stale.sections.simple[LESSON_HEADINGS[0]];
+
+    const writer = await store.connectStudioDrafts(name);
+    useCourseStudioStore.setState({ state: stale, brief: null });
+    await writer.close();
+    useCourseStudioStore.setState({ state: null, brief: null });
+
+    const reader = await store.connectStudioDrafts(name);
+    const restored = useCourseStudioStore.getState().state!;
+    expect(restored.confirmedB).toBe(false);
+    expect(restored.statuses.content).toBe("idle");
+    expect(store.isContentComplete(restored)).toBe(false);
+    expect(useCourseStudioStore.getState().toPackage()).toBeNull();
+
+    useCourseStudioStore.getState().dismiss();
+    await reader.close();
+  });
+
   it("rejects simultaneous preview rewrites and ignores late responses after dismissal", async () => {
     useCourseStudioStore.setState({ state: readyForSections() });
     let release!: () => void;

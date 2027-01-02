@@ -338,4 +338,58 @@ describe("pipeline", () => {
     expect(pipeline.isContentComplete(recovered)).toBe(false);
     expect(recovered.statuses.content).toBe("idle");
   });
+
+  it("clears a stale confirmedB when a recovered draft no longer passes full validation", async () => {
+    const { runners } = fakeSteps();
+    let state = createStudioState("my-lab", "My lab");
+    for (const step of ["outline", "research", "content", "lab", "checkpoint"] as const) {
+      state = await runStep(step, state, { ...NO_DEPS(), runners });
+      if (step === "outline") state = confirmA(state);
+    }
+    state = confirmB(state, 0);
+    expect(state.confirmedB).toBe(true);
+    expect(pipeline.isCourseValidated(state)).toBe(true);
+
+    const broken = {
+      ...state,
+      sections: { ...state.sections, simple: { ...state.sections.simple, [HEADINGS[0]]: "TODO" } },
+    };
+    const recovered = pipeline.recoverStudioDraft(broken);
+
+    expect(recovered.confirmedB).toBe(false);
+    expect(recovered.statuses.content).toBe("idle");
+    expect(pipeline.isContentComplete(recovered)).toBe(false);
+    expect(pipeline.isCourseValidated(recovered)).toBe(false);
+  });
+
+  it("keeps confirmedB when a recovered draft is still fully validated", async () => {
+    const { runners } = fakeSteps();
+    let state = createStudioState("my-lab", "My lab");
+    for (const step of ["outline", "research", "content", "lab", "checkpoint"] as const) {
+      state = await runStep(step, state, { ...NO_DEPS(), runners });
+      if (step === "outline") state = confirmA(state);
+    }
+    state = confirmB(state, 0);
+
+    const recovered = pipeline.recoverStudioDraft(state);
+
+    expect(recovered.confirmedB).toBe(true);
+    expect(pipeline.isCourseValidated(recovered)).toBe(true);
+  });
+
+  it("isCourseValidated requires every step, complete content, no issues and confirmation B", async () => {
+    const { runners } = fakeSteps();
+    let state = createStudioState("my-lab", "My lab");
+    for (const step of ["outline", "research", "content", "lab", "checkpoint"] as const) {
+      state = await runStep(step, state, { ...NO_DEPS(), runners });
+      if (step === "outline") state = confirmA(state);
+    }
+    expect(pipeline.canValidateCourse(state)).toBe(true);
+    expect(pipeline.isCourseValidated(state)).toBe(false);
+
+    const confirmed = confirmB(state, 0);
+    expect(pipeline.isCourseValidated(confirmed)).toBe(true);
+    expect(pipeline.isCourseValidated({ ...confirmed, issues: [{ code: "studio/schema", path: "outline", message: "stale" }] })).toBe(false);
+    expect(pipeline.isCourseValidated({ ...confirmed, statuses: { ...confirmed.statuses, lab: "idle" } })).toBe(false);
+  });
 });

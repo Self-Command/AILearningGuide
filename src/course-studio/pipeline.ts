@@ -30,6 +30,32 @@ export function isContentComplete(state: StudioState): boolean {
   return LESSON_HEADINGS.every((heading) => isSectionComplete(state, heading));
 }
 
+/** Derives per-section progress from the stored bodies, for legacy drafts and whole-content runs. */
+function derivedSectionProgress(sections: StudioState["sections"]): NonNullable<StudioState["sectionProgress"]> {
+  const progress: NonNullable<StudioState["sectionProgress"]> = {};
+  for (const heading of LESSON_HEADINGS) {
+    for (const mode of SECTION_MODES) {
+      const markdown = sections[mode]?.[heading];
+      if (GeneratedSectionSchema.safeParse({ markdown }).success) {
+        progress[`${mode}/${heading}`] = { status: "done" };
+      }
+    }
+  }
+  return progress;
+}
+
+export function canValidateCourse(state: StudioState): boolean {
+  return (
+    Boolean(state.outline && state.confirmedA && state.statuses.research === "done") &&
+    STUDIO_STEPS.every((step) => state.statuses[step] === "done") &&
+    isContentComplete(state)
+  );
+}
+
+export function isCourseValidated(state: StudioState): boolean {
+  return state.confirmedB && state.issues.length === 0 && canValidateCourse(state);
+}
+
 export function recoverStudioDraft(state: StudioState): StudioState {
   const statuses = { ...state.statuses };
   for (const step of STUDIO_STEPS) {
@@ -38,15 +64,7 @@ export function recoverStudioDraft(state: StudioState): StudioState {
 
   let sectionProgress = state.sectionProgress;
   if (!sectionProgress) {
-    sectionProgress = {};
-    for (const heading of LESSON_HEADINGS) {
-      for (const mode of SECTION_MODES) {
-        const markdown = state.sections[mode]?.[heading];
-        if (GeneratedSectionSchema.safeParse({ markdown }).success) {
-          sectionProgress[`${mode}/${heading}`] = { status: "done" };
-        }
-      }
-    }
+    sectionProgress = derivedSectionProgress(state.sections);
   } else {
     sectionProgress = { ...sectionProgress };
     for (const [key, progress] of Object.entries(sectionProgress)) {
@@ -70,7 +88,9 @@ export function recoverStudioDraft(state: StudioState): StudioState {
   if (statuses.content === "done" && !isContentComplete(recovered)) {
     statuses.content = "idle";
   }
-  return recovered;
+  return recovered.confirmedB && !isCourseValidated(recovered)
+    ? { ...recovered, confirmedB: false }
+    : recovered;
 }
 
 export function invalidateAfter(state: StudioState, step: StudioStep): StudioState {
@@ -232,7 +252,7 @@ function applyData(step: StudioStep, state: StudioState, result: { ok: true; dat
       return { ...done, references: (data?.references ?? []) as StudioState["references"], step: "content" };
     case "content":
       // `state` is `running`, whose `sections` is already the copy the runner wrote into.
-      return { ...done, sections: state.sections, step: "lab" };
+      return { ...done, sections: state.sections, sectionProgress: derivedSectionProgress(state.sections), step: "lab" };
     case "lab":
       return data ? { ...done, lab: { source: data.source as string, cardInfo: data.cardInfo as never }, step: "checkpoint" } : { ...done, step: "checkpoint" };
     case "checkpoint":
