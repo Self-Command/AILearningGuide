@@ -96,7 +96,7 @@ describe("course studio tools", () => {
     // Confirming the outline now builds the rest of the course (several minutes of model calls);
     // every other tool is a quick status read or a step trigger.
     for (const tool of tools) {
-      expect(tool.timeoutMs).toBe(tool.name === "course_confirm" ? 15 * 60_000 : 8_000);
+    expect(tool.timeoutMs).toBe(tool.name === "course_confirm" ? 15 * 60_000 : tool.name === "course_start" ? 5 * 60_000 : 8_000);
     }
   });
 
@@ -125,6 +125,19 @@ describe("course studio tools", () => {
     );
   });
 
+  it("course_start refuses to replace a course in progress unless asked to", async () => {
+    const { store, calls } = fakeStore(stateWith({ statuses: { ...stateWith().statuses, outline: "done" }, confirmedA: true }));
+    const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
+    const refused = await run(tool, { brief: "Another topic" });
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.text).toMatch(/already in progress/i);
+    expect(calls.start).not.toHaveBeenCalled();
+
+    const replaced = await run(tool, { brief: "Another topic", replace: true });
+    expect(replaced.result.isError).toBeFalsy();
+    expect(calls.start).toHaveBeenCalledOnce();
+  });
+
   it("course_start reports a parked outline with its issue count", async () => {
     const { store } = fakeStore(
       stateWith({
@@ -136,7 +149,8 @@ describe("course studio tools", () => {
       }),
     );
     const tool = createCourseStudioTools({ store }).find((item) => item.name === "course_start")!;
-    const { result } = await run(tool, { brief: "Transformers" });
+    // replace:true gets past the in-progress guard so the (parked) result snapshot is reported.
+    const { result } = await run(tool, { brief: "Transformers", replace: true });
     // start() is a spy that does not change state; the report reads the (parked) snapshot.
     expect(result.text).toMatch(/2 issues/);
     expect(result.text).toMatch(/needs-human/);

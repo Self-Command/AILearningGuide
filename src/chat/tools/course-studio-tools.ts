@@ -108,14 +108,22 @@ export function createCourseStudioTools({ store }: { store: CourseStudioStoreSli
       "call this tool instead of answering in text. Starts building a new course from a one-paragraph brief. " +
       "Runs the outline step (objectives, steps, glossary, prerequisites) and returns the outline's status. " +
       "The learner must then confirm the outline with course_confirm point A before research continues. " +
-      "Input: { brief: string } — the topic, optionally JSON with { topic, audience, depth, prerequisitesHint }.",
-    inputSchema: z.object({ brief: z.string().min(1) }),
+      "Input: { brief: string, replace?: boolean } — the topic, optionally JSON with { topic, audience, depth, prerequisitesHint }. " +
+      "If a course is already in progress the call is refused unless replace is true; call course_status first and ask the learner before replacing their work.",
+    inputSchema: z.object({ brief: z.string().min(1), replace: z.boolean().optional() }),
     needsApproval: false,
-    timeoutMs: 8_000,
+    timeoutMs: 5 * 60_000,
     async execute(raw) {
-      const args = z.object({ brief: z.string() }).parse(raw);
+      const args = z.object({ brief: z.string(), replace: z.boolean().optional() }).parse(raw);
       const brief = briefFromText(args.brief);
       if (!brief) return fail("Give the course a brief: a topic, or JSON with a topic and audience.");
+      const existing = store.getState().state;
+      if (existing && !args.replace) {
+        return fail(
+          `A course is already in progress ("${existing.title}", outline ${existing.statuses.outline}). ` +
+            "Nothing was started. Use course_status to describe it, or call course_start again with replace=true only after the learner agrees to discard it.",
+        );
+      }
       const slug = slugFromTopic(brief.topic) || "new-course";
       const title = titleFromTopic(brief.topic) || "New course";
       await store.getState().start(slug, title, brief);
