@@ -143,6 +143,15 @@ function escapeRegExp(text: string) {
 
 test.describe.configure({ mode: "serial" });
 
+// The app's own progress lines (the studio's step log, page errors) belong in the test log so a
+// failed run can be read without a trace.
+test.beforeEach(async ({ page }) => {
+  page.on("console", (message) => {
+    if (message.type() === "error" || /^\[studio\]/.test(message.text())) console.log(`[page] ${message.text()}`);
+  });
+  page.on("pageerror", (error) => console.log(`[pageerror] ${String(error).slice(0, 300)}`));
+});
+
 test("the learning map loads with the 62 built-in labs", async ({ page }) => {
   await visit(page, "/");
   await expect(page.getByRole("heading", { name: "Learn AI." })).toBeVisible();

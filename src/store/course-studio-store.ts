@@ -147,11 +147,13 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
   buildRemaining: async () => {
     let current = get().state;
     if (!current) return;
+    console.info(`[studio] building from step "${current.step}"; confirmedA=${current.confirmedA}`);
     set({ busy: true, error: null });
     try {
       for (const step of STUDIO_STEPS) {
         current = get().state;
         if (!current || current.statuses[step] === "done") continue;
+        console.info(`[studio] step "${step}" starting (attempt budget ${get().stepRetries + 1})`);
         // Show the step as running the moment it starts: `runStep` only writes its result
         // when the model answers, so without this a slow call leaves the tracker on `idle`.
         set({ state: { ...current, statuses: { ...current.statuses, [step]: "running" }, issues: [] } });
@@ -183,6 +185,7 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
           next = { ...current, statuses: { ...current.statuses, [step]: "error" }, issues: lastIssues };
         }
         set({ state: next });
+        console.info(`[studio] step "${step}" finished as ${next.statuses[step]}`);
         if (next.statuses[step] !== "done") break;
       }
       set({ busy: false });
