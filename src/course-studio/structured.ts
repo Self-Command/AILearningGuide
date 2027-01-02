@@ -10,6 +10,9 @@ import type { ZodError, ZodType } from "zod";
  */
 export type StructuredRung = "strict" | "schema" | "json-object" | "none";
 
+/** Enough for a full lab (JSX + card info) with room for a repair's re-statement. */
+export const MAX_OUTPUT_TOKENS = 8_000;
+
 /** One Zod issue reduced to the form a repair prompt can quote: `path: message`. */
 export interface StructuredIssue {
   path: string;
@@ -137,6 +140,9 @@ export async function generateStructured<T>({
           prompt: repairPrompt ?? base,
           output: Output.object({ schema }),
           ...(rung === "strict" ? { providerOptions: { openai: { strictJsonSchema: true } } } : {}),
+          // A lab's JSX plus its card info runs to several thousand tokens; a vendor's default
+          // output cap truncates the JSON, which then fails to parse and burns the repair round.
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           abortSignal: signal,
         });
@@ -147,9 +153,15 @@ export async function generateStructured<T>({
         system,
         prompt: repairPrompt ?? base,
         ...(rung === "json-object" ? { output: Output.json() } : {}),
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
         maxRetries: 0,
         abortSignal: signal,
       });
+      if (result.finishReason === "length") {
+        throw new StructuredOutputError(
+          [[{ path: "", message: `The reply was cut off at the output limit (${MAX_OUTPUT_TOKENS} tokens); write a shorter reply.` }]],
+        );
+      }
       const parsed = rung === "json-object" ? parseViaOutputJson(result.output) : parseJson(result.text);
       return validate(parsed, schema);
     } catch (error) {
