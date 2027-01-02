@@ -1,5 +1,6 @@
 import { presetById, providerPresets } from "@app/chat/providers/presets";
 import type { ProviderId, ProviderProtocol } from "@app/chat/types";
+import { isDesktop } from "@app/platform/detect";
 
 /**
  * `CloudProviderId` is the chat's `ProviderId`: the Settings page and the chat runtime share one
@@ -200,9 +201,12 @@ export function compatibleModelsUrl(baseUrl: string) {
   return trimmed.endsWith("/models") ? trimmed : `${trimmed}/models`;
 }
 
-export function providerModelsUrl(provider: CloudProviderId, baseUrl?: string | null) {
+export function providerModelsUrl(provider: CloudProviderId, baseUrl?: string | null, viaProxy = false) {
   const preset = presetById(provider);
   if (!preset) return compatibleModelsUrl(baseUrl ?? "");
+  if (viaProxy && preset.baseUrl && !preset.baseUrl.startsWith("http://localhost")) {
+    return `/provider-proxy/${provider}/models`;
+  }
   switch (preset.protocol) {
     case "anthropic":
       return `${preset.baseUrl}/models`;
@@ -300,7 +304,7 @@ export async function testProviderInBrowser(request: ProviderTestRequest): Promi
   const preset = presetById(request.provider);
   // The vendor presets ship their own headers (OpenRouter's referer, for example); the
   // user-supplied `compatible` endpoint has none.
-  const url = providerModelsUrl(request.provider, request.baseUrl || preset?.baseUrl);
+  const url = providerModelsUrl(request.provider, request.baseUrl || preset?.baseUrl, !isDesktop());
   try {
     const response = await fetch(url, { headers: providerAuthHeaders(request.provider, secret) });
     const payload = await response.json().catch(() => null);

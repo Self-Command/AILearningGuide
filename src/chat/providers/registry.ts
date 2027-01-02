@@ -5,6 +5,19 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { ProviderConfig } from "../types";
 import { presetById } from "./presets";
+import { isDesktop } from "@app/platform/detect";
+
+/**
+ * The URL the browser should call for a vendor. Vendor APIs send no CORS headers, so the
+ * browser talks to the dev/preview server's `/provider-proxy/<id>` route, which forwards to
+ * the vendor with the same path. The desktop app has no such limit and calls the vendor directly.
+ */
+export function browserBaseUrl(config: ProviderConfig): string {
+  if (isDesktop()) return config.baseUrl;
+  const preset = presetById(config.id);
+  if (!preset?.baseUrl || preset.baseUrl.startsWith("http://localhost")) return config.baseUrl;
+  return `/provider-proxy/${config.id}`;
+}
 
 /**
  * Turns a user's provider configuration plus its secret into an AI SDK model. The secret is
@@ -29,7 +42,7 @@ export function buildModel(config: ProviderConfig, secret: string | null): Langu
     case "openai-compatible":
       return createOpenAICompatible({
         name: config.id,
-        baseURL: config.baseUrl,
+        baseURL: browserBaseUrl(config),
         apiKey,
         headers: config.extraHeaders,
       })(config.model);
