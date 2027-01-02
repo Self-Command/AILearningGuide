@@ -16,6 +16,7 @@ import type { StudioState, StudioStep } from "@app/course-studio/types";
 import type { OutlineData } from "@app/course-studio/types";
 import type { ModelSlot } from "@app/platform/provider-config";
 import { buildModel } from "@app/chat/providers/registry";
+import { presetById } from "@app/chat/providers/presets";
 import { probeCapabilities } from "@app/chat/providers/capabilities";
 import { providerConfigStore, secretStore } from "@app/platform";
 import { modules } from "@app/modules/registry";
@@ -59,7 +60,10 @@ async function defaultDeps(signal?: AbortSignal, brief?: Brief): Promise<StudioD
   // A never-probed model gets the `schema` rung (the middle of the ladder) unless a probe says
   // otherwise; probing here would add a network round-trip to every course start, so the
   // settings page's "Discover models" remains the place the rung is measured.
-  const rung = providerConfig?.capabilities?.structuredOutput ?? DEFAULT_RUNG;
+  const rung =
+    providerConfig?.capabilities?.structuredOutput ??
+    presetById(slot.providerId)?.defaultStructuredOutput ??
+    DEFAULT_RUNG;
   return {
     model,
     rung,
