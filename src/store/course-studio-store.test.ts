@@ -121,6 +121,43 @@ describe("useCourseStudioStore", () => {
     expect(useCourseStudioStore.getState().error).toBeNull();
   });
 
+  it("parks a step whose model call never answers instead of hanging the build", async () => {
+    try {
+      setStudioDepsForTests(async (signal) => ({
+        model: null as never,
+        rung: "schema",
+        modules: [],
+        signal,
+        runners: {
+          outline: async () => ({ ok: true, data: { outline: outlineData } }) as never,
+          // Research never resolves and honours the abort signal like a real fetch would.
+          research: (_state: never, deps: { signal?: AbortSignal }) =>
+            new Promise<never>((_resolve, reject) => {
+              deps.signal?.addEventListener("abort", () => {
+                const error = new Error("aborted");
+                error.name = "AbortError";
+                reject(error);
+              });
+            }),
+        },
+      } as never));
+      const started = useCourseStudioStore.getState().start("my-lab", "My lab", { topic: "t", audience: "a" });
+      await started;
+      useCourseStudioStore.setState({ state: { ...useCourseStudioStore.getState().state!, confirmedA: true }, stepTimeoutMs: 30 });
+
+      const build = useCourseStudioStore.getState().buildRemaining();
+      await build;
+
+      const state = useCourseStudioStore.getState().state!;
+      expect(state.statuses.research).toBe("error");
+      expect(state.issues[0]?.code).toBe("studio/timeout");
+      expect(state.issues[0]?.message).toMatch(/timed out/);
+      expect(useCourseStudioStore.getState().busy).toBe(false);
+    } finally {
+      useCourseStudioStore.setState({ stepTimeoutMs: store.DEFAULT_STEP_TIMEOUT_MS });
+    }
+  });
+
   it("dismiss clears the course", async () => {
     await useCourseStoreStart();
     useCourseStudioStore.getState().dismiss();

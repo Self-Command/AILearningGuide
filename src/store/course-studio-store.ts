@@ -37,6 +37,9 @@ export function setStudioDepsForTests(getter: StudioDepsGetter | null) {
   depsOverride = getter;
 }
 
+/** One model call may take this long before the step is marked failed instead of waiting forever. */
+export const DEFAULT_STEP_TIMEOUT_MS = 3 * 60_000;
+
 const DEFAULT_RUNG: StudioDeps["rung"] = "schema";
 
 async function defaultDeps(signal?: AbortSignal, brief?: Brief): Promise<StudioDeps> {
@@ -71,6 +74,8 @@ interface CourseStudioState {
   userCourseCount: number;
   busy: boolean;
   error: string | null;
+  /** Per-step model-call budget; tests shorten it. */
+  stepTimeoutMs: number;
   start(slug: string, title: string, brief: Brief): Promise<void>;
   runStep(step: StudioStep): Promise<void>;
   /**
@@ -106,6 +111,7 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
   userCourseCount: 0,
   busy: false,
   error: null,
+  stepTimeoutMs: DEFAULT_STEP_TIMEOUT_MS,
   start: async (slug, title, brief) => {
     set({ busy: true, error: null, brief });
     try {
@@ -141,7 +147,26 @@ export const useCourseStudioStore = create<CourseStudioState>()((set, get) => ({
       for (const step of STUDIO_STEPS) {
         current = get().state;
         if (!current || current.statuses[step] === "done") continue;
-        const next = await runStep(step, current, await depsFor());
+        // Show the step as running the moment it starts: `runStep` only writes its result
+        // when the model answers, so without this a slow call leaves the tracker on `idle`.
+        set({ state: { ...current, statuses: { ...current.statuses, [step]: "running" }, issues: [] } });
+        current = get().state;
+        if (!current) break;
+        // A vendor that never answers must not leave the build hanging: abort the call and
+        // park the step with a message the learner can act on.
+        const controller = new AbortController();
+        const budget = get().stepTimeoutMs;
+        const timer = setTimeout(() => controller.abort(new Error(`Step "${step}" timed out after ${Math.round(budget / 1000)} seconds.`)), budget);
+        let next: StudioState;
+        try {
+          next = await runStep(step, current, await depsFor(controller.signal));
+        } catch (error) {
+          if (!(error instanceof Error && error.name === "AbortError")) throw error;
+          const reason = controller.signal.reason instanceof Error ? controller.signal.reason.message : `Step "${step}" timed out.`;
+          next = { ...current, statuses: { ...current.statuses, [step]: "error" }, issues: [{ code: "studio/timeout", path: step, message: reason }] };
+        } finally {
+          clearTimeout(timer);
+        }
         set({ state: next });
         if (next.statuses[step] !== "done") break;
       }

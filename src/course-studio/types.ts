@@ -75,6 +75,8 @@ export type StudioIssueCode =
   | "studio/slug"
   | "studio/reference"
   | "studio/schema"
+  /** A model call did not answer within the step budget; the step can be rerun. */
+  | "studio/timeout"
   | "studio/import";
 
 export interface StudioIssue {
