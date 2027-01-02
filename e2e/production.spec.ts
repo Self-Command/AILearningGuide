@@ -15,8 +15,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  * - Install: src/user-courses/ui/MyCoursesPanel.tsx
  */
 
-const PROVIDER = process.env.E2E_PROVIDER ?? "deepseek";
-const MODEL = process.env.E2E_MODEL ?? "deepseek-chat";
+const PROVIDER = process.env.E2E_PROVIDER ?? "zhipu";
+const MODEL = process.env.E2E_MODEL ?? "glm-5.4";
 const API_KEY = process.env.E2E_API_KEY ?? "";
 const SEARCH_KEY = process.env.E2E_SEARCH_KEY ?? "";
 
@@ -33,6 +33,7 @@ const PRESET_NAMES = [
   "Together AI",
   "Mistral",
   "xAI",
+  "Zhipu AI (GLM)",
   "Ollama",
   "LM Studio",
   "OpenAI-compatible",
@@ -44,6 +45,12 @@ let shotIndex = 0;
 const shot = async (page: Page, name: string) => {
   shotIndex += 1;
   await page.screenshot({ path: `e2e-output/${String(shotIndex).padStart(2, "0")}-${name}.png`, fullPage: false });
+};
+
+/** A studio screenshot with the five-step tracker scrolled into view, so the status is visible. */
+const shotStudio = async (page: Page, name: string) => {
+  await panel(page).locator(".studio-steps").scrollIntoViewIfNeeded();
+  await shot(page, name);
 };
 
 const panel = (page: Page) => page.locator("aside.chat-panel[aria-label=Chat]");
@@ -249,8 +256,8 @@ test("the studio builds a course through the guide, the learner validates it, an
   await panel(page).getByRole("tab", { name: "Threads" }).click();
   await ask(
     page,
-    "Please build me a course: why a single artificial neuron needs a bias term. Audience: a learner who has finished the single-neuron lab. " +
-      "When the outline is ready, stop and show it to me.",
+    "请帮我生成一门中文课程，主题是高等数学中的导数：什么是导数、导数的几何意义、以及基本求导法则。" +
+      "受众是学完高中数学、刚开始学微积分的大学生。大纲生成后先停下来给我看。",
     240_000,
   );
   await panel(page).getByRole("tab", { name: "Studio" }).click();
@@ -258,24 +265,24 @@ test("the studio builds a course through the guide, the learner validates it, an
   await expect(studio).toBeVisible();
   await expect(studio.locator("[data-testid=studio-step-outline]")).toHaveAttribute("data-status", "done", { timeout: 240_000 });
   await expect(studio.getByRole("button", { name: "Confirm outline and build" })).toBeEnabled();
-  await shot(page, "studio-outline");
+  await shotStudio(page, "studio-outline");
 
   // Confirmation point A IS the build: research → content → lab → checkpoint run in order
   // (course-studio-store.ts buildRemaining).
   await studio.getByRole("button", { name: "Confirm outline and build" }).click();
   for (const step of ["research", "content", "lab", "checkpoint"]) {
     const status = await waitForStep(page, step, 15 * 60_000);
-    await shot(page, `studio-${step}`);
+    await shotStudio(page, `studio-${step}`);
     expect(status, `step "${step}" did not finish cleanly`).toBe("done");
   }
 
   // Confirmation point B is only reachable on a course that passes the full validator.
   const confirmB = studio.getByRole("button", { name: "Confirm and validate" });
   await expect(confirmB).toBeEnabled({ timeout: 60_000 });
-  await shot(page, "studio-all-steps-done");
+  await shotStudio(page, "studio-all-steps-done");
   await confirmB.click();
   await expect(studio.getByText("Validated, ready to install.")).toBeVisible({ timeout: 60_000 });
-  await shot(page, "studio-validated");
+  await shotStudio(page, "studio-validated");
 
   // Install from Settings → My courses; the button is enabled only for a validated package.
   await visit(page, "/#/settings?tab=courses");
@@ -284,7 +291,7 @@ test("the studio builds a course through the guide, the learner validates it, an
   await install.click();
   const rows = page.locator(".my-courses__row");
   await expect(rows).toHaveCount(1, { timeout: 30_000 });
-  await expect(rows.first()).toContainText(/bias/i);
+  await expect(rows.first()).toContainText(/导数/);
   await expect(rows.first().locator("[data-course-status=validated]")).toHaveText(/Validated/i);
   await shot(page, "my-courses-installed");
 });

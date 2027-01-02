@@ -107,6 +107,15 @@ export const providerPresets: ProviderPreset[] = [
     staticModels: ["grok-4", "grok-3-mini"],
   },
   {
+    id: "zhipu",
+    name: "Zhipu AI (GLM)",
+    protocol: "openai-compatible",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    modelsPath: "/models",
+    needsKey: true,
+    staticModels: ["glm-5.4", "glm-5.3", "glm-5.2", "glm-5", "glm-4.7"],
+  },
+  {
     id: "ollama",
     name: "Ollama",
     protocol: "openai-compatible",

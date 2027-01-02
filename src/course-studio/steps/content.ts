@@ -1,6 +1,6 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
-import { BANDS, measure } from "../../../scripts/lib/readability-core.mjs";
+import { readabilityIssues } from "../../../scripts/lib/readability-core.mjs";
 import type { ExplanationMode, Issue } from "@app/lib/course-validator/types";
 import { SectionSchema } from "../schemas";
 import { generateStructured } from "../structured";
@@ -31,14 +31,6 @@ export interface ContentState {
   statuses?: Record<string, string>;
 }
 
-type Band = { gradeMin: number; gradeMax: number; sentenceLimit: number; sentenceMax: number; wpsMin?: number; wpsMax?: number };
-
-function bandFor(mode: ExplanationMode): Band {
-  const band = (BANDS as Record<string, Band>)[mode];
-  // Standard has no measured band in `readability.mjs`; it is never readability-gated.
-  return band ?? { gradeMin: -Infinity, gradeMax: Infinity, sentenceLimit: Infinity, sentenceMax: Infinity };
-}
-
 /**
  * The section-level gate: the readability of THIS section's text alone.
  *
@@ -48,32 +40,8 @@ function bandFor(mode: ExplanationMode): Band {
  * rules run once, on the finished course, in the pipeline's course-level gate.
  */
 export function sectionReadabilityIssues(text: string, mode: ExplanationMode, path = `content/${mode}.mdx`): SectionIssue[] {
-  const band = bandFor(mode);
-  if (!Number.isFinite(band.gradeMin)) return [];
-  const result = measure(text, band.sentenceLimit);
-  const issues: SectionIssue[] = [];
-  if (result.grade < band.gradeMin || result.grade > band.gradeMax) {
-    issues.push({
-      code: "lesson/readability",
-      path,
-      message: `reading grade ${result.grade.toFixed(1)} is outside ${band.gradeMin}–${band.gradeMax}`,
-    });
-  }
-  if (band.wpsMin !== undefined && band.wpsMax !== undefined) {
-    if (result.wordsPerSentence < band.wpsMin || result.wordsPerSentence > band.wpsMax) {
-      issues.push({
-        code: "lesson/readability",
-        path,
-        message: `${result.wordsPerSentence.toFixed(1)} words per sentence is outside ${band.wpsMin}–${band.wpsMax}`,
-      });
-    }
-  }
-  for (const sentence of result.longSentences) {
-    if (sentence.words > band.sentenceMax) {
-      issues.push({ code: "lesson/readability", path, message: `${sentence.words}-word sentence: ${sentence.text}` });
-    }
-  }
-  return issues;
+  // Standard has no measured band; it is never readability-gated.
+  return (readabilityIssues(text, mode) as { message: string }[]).map((issue) => ({ code: "lesson/readability", path, message: issue.message }));
 }
 
 /**

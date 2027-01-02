@@ -60,6 +60,7 @@ pub const PROVIDER_PRESETS: &[(&str, ProviderPreset)] = &[
     ("together", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.together.xyz/v1", needs_key: true }),
     ("mistral", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.mistral.ai/v1", needs_key: true }),
     ("xai", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.x.ai/v1", needs_key: true }),
+    ("zhipu", ProviderPreset { protocol: "openai-compatible", base_url: "https://open.bigmodel.cn/api/paas/v4", needs_key: true }),
     ("ollama", ProviderPreset { protocol: "openai-compatible", base_url: "http://localhost:11434/v1", needs_key: false }),
     ("lmstudio", ProviderPreset { protocol: "openai-compatible", base_url: "http://localhost:1234/v1", needs_key: false }),
     ("compatible", ProviderPreset { protocol: "openai-compatible", base_url: "", needs_key: true }),
@@ -853,12 +854,12 @@ mod tests {
         // make the desktop guide answer "Unknown provider" for a connection Settings accepted.
         let ids: Vec<&str> = PROVIDER_PRESETS.iter().map(|(id, _)| *id).collect();
         for id in [
-            "openai", "anthropic", "google", "openrouter", "deepseek", "groq", "together", "mistral", "xai",
+            "openai", "anthropic", "google", "openrouter", "deepseek", "groq", "together", "mistral", "xai", "zhipu",
             "ollama", "lmstudio", "compatible",
         ] {
             assert!(ids.contains(&id), "missing preset {id}");
         }
-        assert_eq!(ids.len(), 12);
+        assert_eq!(ids.len(), 13);
     }
 
     #[test]

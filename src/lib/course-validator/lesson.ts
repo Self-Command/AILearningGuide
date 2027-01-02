@@ -1,6 +1,6 @@
 import type { CoursePackage, ExplanationMode, Issue } from "./types";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
-import { BANDS, measure } from "../../../scripts/lib/readability-core.mjs";
+import { readabilityIssues as measureReadability } from "../../../scripts/lib/readability-core.mjs";
 
 const MODES: ReadonlyArray<ExplanationMode> = ["standard", "plain", "simple"];
 const LESSON_ROLES = ["overview", "mechanism", "lab", "limits", "next"];
@@ -105,31 +105,8 @@ function termIssues(pkg: CoursePackage, mode: ExplanationMode, frontmatter: stri
 }
 
 function readabilityIssues(pkg: CoursePackage, mode: ExplanationMode): Issue[] {
-  const band = (BANDS as Record<string, typeof BANDS.plain & { wpsMin?: number; wpsMax?: number }>)[mode];
-  if (!band) return [];
   const path = `content/${mode}.mdx`;
-  const result = measure(pkg.content[mode], band.sentenceLimit);
-  const issues: Issue[] = [];
-  if (result.grade < band.gradeMin || result.grade > band.gradeMax) {
-    issues.push({
-      code: "lesson/readability",
-      path,
-      message: `reading grade ${result.grade.toFixed(1)} is outside ${band.gradeMin}–${band.gradeMax}`,
-    });
-  }
-  if (band.wpsMin !== undefined && (result.wordsPerSentence < band.wpsMin || result.wordsPerSentence > band.wpsMax!)) {
-    issues.push({
-      code: "lesson/readability",
-      path,
-      message: `${result.wordsPerSentence.toFixed(1)} words per sentence is outside ${band.wpsMin}–${band.wpsMax}`,
-    });
-  }
-  for (const sentence of result.longSentences) {
-    if (sentence.words > band.sentenceMax) {
-      issues.push({ code: "lesson/readability", path, message: `${sentence.words}-word sentence: ${sentence.text}` });
-    }
-  }
-  return issues;
+  return (measureReadability(pkg.content[mode], mode) as { message: string }[]).map((issue) => ({ code: "lesson/readability", path, message: issue.message }));
 }
 
 /**

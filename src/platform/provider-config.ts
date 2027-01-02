@@ -86,6 +86,7 @@ function isProviderId(value: unknown): value is ProviderId {
     "together",
     "mistral",
     "xai",
+    "zhipu",
     "ollama",
     "lmstudio",
     "compatible",

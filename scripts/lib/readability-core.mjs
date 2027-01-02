@@ -31,6 +31,60 @@ export const BANDS = {
   plain: { gradeMin: 8, gradeMax: 10, sentenceLimit: 30, sentenceMax: 35 },
 };
 
+/**
+ * Chinese has no spaces to split words on and no vowels to count syllables from, so the
+ * Flesch-Kincaid grade is meaningless for it (a correct Chinese paragraph measures about −2).
+ * For a Chinese lesson the difficulty is the sentence length in characters: the bands below
+ * mirror the English ones (Simple: short sentences, none very long; Plain: a little longer).
+ */
+export const CJK_BANDS = {
+  simple: { charsPerSentenceMax: 35, sentenceLimit: 45, sentenceMax: 55 },
+  plain: { charsPerSentenceMax: 50, sentenceLimit: 65, sentenceMax: 80 },
+};
+
+const CJK = /[\u3400-\u9fff]/;
+const CJK_SENTENCE_END = /[。！？；]/;
+
+/** True when the text is written in Chinese (a CJK letter in most of its characters). */
+export function isChinese(source) {
+  const letters = source.replace(/[\s\p{P}\p{S}\d]/gu, "");
+  const cjk = letters.replace(/[^\u3400-\u9fff]/g, "");
+  return letters.length > 0 && cjk.length / letters.length > 0.3;
+}
+
+/** Chinese sentences: split on 。！？； and newlines; each list item and heading is its own sentence. */
+export function chineseSentencesOf(source) {
+  const body = source
+    .replace(/^---\n[\s\S]*?\n---\n/, "")
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/^#{1,6} .*$/gm, "")
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "\n\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_>]/g, "");
+  return body
+    .split(/\n\s*\n/)
+    .flatMap((block) => block.replace(/\s+/g, " ").split(/(?<=[。！？；])/))
+    .map((s) => s.trim())
+    .filter((s) => CJK.test(s));
+}
+
+/** The Chinese counterpart of `measure`: sentence lengths in characters (CJK letters only). */
+export function measureChinese(source) {
+  const sentences = chineseSentencesOf(source).map((text) => ({
+    text,
+    chars: text.replace(/[^\u3400-\u9fff]/g, "").length,
+  }));
+  const chars = sentences.reduce((sum, s) => sum + s.chars, 0);
+  return {
+    chinese: true,
+    chars,
+    sentences: sentences.length,
+    charsPerSentence: chars / Math.max(1, sentences.length),
+    longSentences: sentences.filter((s) => s.chars > 0).sort((a, b) => b.chars - a.chars),
+  };
+}
+
 function target({ gradeMin, gradeMax }) {
   return gradeMin > 0 ? `${gradeMin}–${gradeMax}` : `≤ ${gradeMax}`;
 }
@@ -73,6 +127,11 @@ export function wordsOf(sentence) {
 }
 
 export function measure(source, sentenceLimit = BANDS.plain.sentenceLimit) {
+  if (isChinese(source)) {
+    const result = measureChinese(source);
+    result.longSentences = result.longSentences.filter((s) => s.chars > sentenceLimit);
+    return result;
+  }
   const sentences = sentencesOf(source);
   let words = 0;
   let syl = 0;
@@ -104,4 +163,39 @@ export function measure(source, sentenceLimit = BANDS.plain.sentenceLimit) {
       .sort((a, b) => b.words - a.words),
     longWords: [...long.entries()].sort((a, b) => b[1] - a[1]),
   };
+}
+
+/**
+ * The readability issues of one lesson text for one measured mode, in either language: the
+ * English Flesch-Kincaid band, or the Chinese characters-per-sentence band. Standard and an
+ * unknown mode have no band and yield no issues. Each issue is `{ message }`; the caller adds
+ * the code and path.
+ */
+export function readabilityIssues(source, mode) {
+  const band = BANDS[mode];
+  if (!band) return [];
+  if (isChinese(source)) {
+    const cjk = CJK_BANDS[mode];
+    const result = measureChinese(source);
+    const issues = [];
+    if (result.charsPerSentence > cjk.charsPerSentenceMax) {
+      issues.push({ message: `每句平均 ${result.charsPerSentence.toFixed(0)} 个字，超过本模式的上限 ${cjk.charsPerSentenceMax} 字` });
+    }
+    for (const sentence of result.longSentences) {
+      if (sentence.chars > cjk.sentenceMax) issues.push({ message: `${sentence.chars} 字的长句：${sentence.text}` });
+    }
+    return issues;
+  }
+  const result = measure(source, band.sentenceLimit);
+  const issues = [];
+  if (result.grade < band.gradeMin || result.grade > band.gradeMax) {
+    issues.push({ message: `reading grade ${result.grade.toFixed(1)} is outside ${band.gradeMin}–${band.gradeMax}` });
+  }
+  if (band.wpsMin !== undefined && (result.wordsPerSentence < band.wpsMin || result.wordsPerSentence > band.wpsMax)) {
+    issues.push({ message: `${result.wordsPerSentence.toFixed(1)} words per sentence is outside ${band.wpsMin}–${band.wpsMax}` });
+  }
+  for (const sentence of result.longSentences) {
+    if (sentence.words > band.sentenceMax) issues.push({ message: `${sentence.words}-word sentence: ${sentence.text}` });
+  }
+  return issues;
 }

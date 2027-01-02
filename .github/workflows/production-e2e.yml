@@ -4,7 +4,7 @@ name: Production acceptance
 # learner's journey with a real model key. Every milestone is screenshotted and uploaded as an
 # artifact so the run can be reviewed as evidence, not just as a green check.
 #
-# The key lives in the repository secret `DEEPSEEK_API_KEY`; it is passed to the browser session
+# The key lives in the repository secret `ZHIPU_API_KEY`; it is passed to the browser session
 # through the environment and never written to a file, a log, or the repository.
 
 on:
@@ -42,9 +42,9 @@ jobs:
 
       - name: Run the production acceptance suite
         env:
-          E2E_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          E2E_PROVIDER: deepseek
-          E2E_MODEL: deepseek-chat
+          E2E_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          E2E_PROVIDER: zhipu
+          E2E_MODEL: glm-5.4
         run: npx playwright test
 
       - name: Upload the screenshots as acceptance evidence
