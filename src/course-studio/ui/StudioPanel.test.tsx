@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCourseStudioStore } from "@app/store/course-studio-store";
 import { createStudioState, STUDIO_STEPS } from "@app/course-studio/pipeline";
+import { LESSON_HEADINGS } from "@app/course-studio/lesson";
 import type { StudioState } from "@app/course-studio/types";
 
 /**
@@ -72,6 +73,20 @@ function parkedState(step: keyof StudioState["statuses"], issues: StudioState["i
     { authors: "B. Author", title: "Unverified paper", source: "Venue", year: 2024, url: "https://example.com/nope", note: "n", verification: { status: "unverified", checkedAt: "now" } },
     { authors: "C. Author", title: "Mismatched paper", source: "Venue", year: 2024, url: "https://doi.org/10.1/bad", note: "n", verification: { status: "mismatch", source: "crossref", checkedAt: "now" } },
   ];
+  return state;
+}
+
+function completedState(): StudioState {
+  const state = parkedState("content");
+  state.statuses = { outline: "done", research: "done", content: "done", lab: "done", checkpoint: "done" };
+  state.issues = [];
+  state.sectionProgress = {};
+  for (const heading of LESSON_HEADINGS) {
+    for (const mode of ["standard", "plain", "simple"] as const) {
+      state.sections[mode][heading] = `${mode} body for ${heading}`;
+      state.sectionProgress[`${mode}/${heading}`] = { status: "done" };
+    }
+  }
   return state;
 }
 
@@ -172,5 +187,83 @@ export default function Explore() {
     fireEvent.click(screen.getByRole("button", { name: "Lab" }));
     await waitFor(() => expect(screen.getByText(/lab ready|did not compile/i)).toBeTruthy(), { timeout: 20_000 });
     expect(document.querySelector('[data-lab-coverage="Heatmap"]')?.textContent).toMatch(/✗/);
+  });
+
+  it("uses mode completion progress to count sections and resumes only unaccepted modes", async () => {
+    const state = completedState();
+    state.sections.plain[LESSON_HEADINGS[1]] = "TODO";
+    const generateSection = vi.fn(async () => undefined);
+    useCourseStudioStore.setState({ state, generateSection });
+    const { rerender } = render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Lessons" }));
+
+    expect(screen.getByLabelText("Completed lesson sections").textContent).toMatch(/6\s*\/\s*7/);
+    const section = screen.getByTestId("section-2");
+    expect(section.getAttribute("data-status")).toBe("error");
+    expect(section.querySelector('[data-state="incomplete"]')?.textContent).toBe("Plain");
+    fireEvent.click(screen.getByRole("button", { name: "Retry section" }));
+    await waitFor(() => expect(generateSection).toHaveBeenCalledWith(
+      LESSON_HEADINGS[1],
+      expect.objectContaining({ rewrite: false }),
+    ));
+
+    useCourseStudioStore.setState({ busy: true });
+    rerender(<StudioPanel />);
+    expect((screen.getByRole("button", { name: "Retry section" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Generate all remaining sections" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((section.querySelector("textarea") as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it("does not mark a saved preview complete when its body fails section validation", () => {
+    const state = completedState();
+    state.sections.plain[LESSON_HEADINGS[4]] = "TODO";
+    const regenerate = vi.fn(async () => undefined);
+    useCourseStudioStore.setState({ state, regenerate });
+    const { rerender } = render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Lessons" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Plain" }));
+
+    const retry = screen.getByRole("button", { name: /Regenerate What to notice, Plain: incomplete draft/i });
+    expect(retry.getAttribute("data-status")).toBe("incomplete");
+    expect(retry.getAttribute("data-complete")).toBe("false");
+    expect(screen.getByText("TODO")).toBeTruthy();
+    fireEvent.click(retry);
+    expect(regenerate).toHaveBeenCalledWith(`plain/${LESSON_HEADINGS[4]}`);
+
+    useCourseStudioStore.setState({ busy: true });
+    rerender(<StudioPanel />);
+    expect((screen.getByRole("button", { name: /Regenerate What to notice, Plain: incomplete draft/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("stops an active generation and offers research retry after a research failure", async () => {
+    const cancel = vi.fn();
+    useCourseStudioStore.setState({ state: completedState(), busy: true, cancel });
+    render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop generation" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    const state = completedState();
+    state.statuses.research = "error";
+    const runStep = vi.fn(async () => undefined);
+    useCourseStudioStore.setState({ state, busy: false, runStep });
+    render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Retry research" }));
+    await waitFor(() => expect(runStep).toHaveBeenCalledWith("research"));
+  });
+
+  it("keeps checkpoint failed finish visible and resumes only the unfinished checkpoint phase", async () => {
+    const state = completedState();
+    state.statuses.checkpoint = "error";
+    state.issues = [{ code: "studio/timeout", path: "checkpoint", message: "timed out" }];
+    const buildRemaining = vi.fn(async () => undefined);
+    useCourseStudioStore.setState({ state, buildRemaining });
+    render(<StudioPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "Lessons" }));
+
+    const hint = screen.getByText(/Checkpoint failed\./i);
+    expect(hint.textContent).not.toMatch(/\blab\b/i);
+    fireEvent.click(screen.getByRole("button", { name: /Finish course/i }));
+    await waitFor(() => expect(buildRemaining).toHaveBeenCalledTimes(1));
   });
 });

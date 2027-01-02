@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CourseCardInfo } from "@app/lib/course-validator/types";
-import { bundleJsx, initBundler } from "@app/sandbox/bundler";
+import { bundleJsx, initBundler, labDocument } from "@app/sandbox/bundler";
 import { CoursewareFrame } from "@app/sandbox/CoursewareFrame";
 // @ts-expect-error — untyped ESM script shared with `npm run check:modules` (same import as `cards.ts`)
 import { labSurfaceLabels } from "../../../scripts/lib/lab-surface-labels.mjs";
@@ -28,7 +28,7 @@ export function LabPreview({
     setResult(null);
     void (async () => {
       await initBundler();
-      const bundled = await bundleJsx(source);
+      const bundled = await bundleJsx(source, true);
       if (disposed) return;
       setResult(bundled);
       setStatus("error" in bundled ? "error" : "ready");
@@ -41,7 +41,7 @@ export function LabPreview({
   // The compiled IIFE needs a document to mount into; the spike page's wrapper is the
   // stage-0 shape (a root div plus the script), and CoursewareFrame adds the CSP + sandbox.
   const document_ = useMemo(
-    () => (result && "code" in result ? `<div id="lab-root"></div><script>${result.code}</script>` : ""),
+    () => (result && "code" in result ? labDocument(result.code) : ""),
     [result],
   );
 

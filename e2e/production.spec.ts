@@ -22,7 +22,7 @@ const SEARCH_KEY = process.env.E2E_SEARCH_KEY ?? "";
 
 test.skip(!API_KEY, "E2E_API_KEY is not set — the production acceptance run needs a real key");
 
-/** The 12 presets src/chat/providers/presets.ts ships; the Settings page must offer every one. */
+/** The 13 presets src/chat/providers/presets.ts ships; the Settings page must offer every one. */
 const PRESET_NAMES = [
   "OpenAI",
   "Anthropic",
@@ -112,28 +112,25 @@ async function waitForStep(page: Page, step: string, timeout: number) {
   return item.getAttribute("data-status");
 }
 
-/**
- * Picks `PROVIDER/MODEL` in one slot's picker. Discovered models populate the `<select>`; when
- * discovery has nothing to offer (CORS-blocked, or the account hides the id) the manual entry
- * below it writes the same slot. Either path leaves the slot set through the UI.
- */
+/** Picks `PROVIDER/MODEL` from the live models the picker discovers for that account. */
 async function pickSlot(page: Page, slot: "chat" | "generate" | "review") {
   const value = `${PROVIDER}/${MODEL}`;
   const picker = page.locator(`.model-picker[data-slot=${slot}]`);
   const select = picker.locator(`select#model-picker-${slot}`);
   await expect(select).toBeVisible();
-  // Discovery runs when the picker mounts; the manual fallback only renders once it settles.
-  await expect(picker.getByText(/Discovering .* models/i)).toHaveCount(0, { timeout: 30_000 });
-  if (await select.locator(`option[value="${value}"]`).count()) {
-    await select.selectOption(value);
-  } else {
-    const manual = picker.locator(".model-picker__fallback");
-    if (await manual.evaluate((element) => element instanceof HTMLDetailsElement && !element.open).catch(() => false)) {
-      await manual.locator("summary").click();
-    }
-    await manual.locator("label.model-picker__manual input").fill(MODEL);
-    await manual.getByRole("button", { name: "Use this model" }).click();
-  }
+  // Do not mask failed discovery with the manual-entry fallback: this acceptance run must prove
+  // that the live models endpoint returned the selected provider/model and that the browser
+  // reached it through the production preview proxy.
+  const option = select.locator(`option[value="${value}"]`);
+  await expect(option, `Live model discovery must return ${value}`).toHaveCount(1, { timeout: 45_000 });
+  // Storing the provider config pre-fills each slot, so the option initially exists as the
+  // "entered by hand" fallback. Waiting for that suffix to disappear proves discovery actually
+  // replaced it with the live-list entry instead of merely reusing the pre-filled value.
+  await expect(option, `Live model discovery must replace the fallback for ${value}`).not.toContainText(
+    "(entered by hand)",
+    { timeout: 45_000 },
+  );
+  await select.selectOption(value);
   await expect(select).toHaveValue(value, { timeout: 10_000 });
 }
 
@@ -253,7 +250,7 @@ test("web search is wired and returns a cited answer", async ({ page }) => {
 });
 
 test("the studio builds a course through the guide, the learner validates it, and it is installed", async ({ page }) => {
-  test.setTimeout(45 * 60_000);
+  test.setTimeout(105 * 60_000);
   await configureProvider(page);
   await visit(page, "/#/attention");
   await openChat(page);
@@ -273,13 +270,37 @@ test("the studio builds a course through the guide, the learner validates it, an
   const studio = page.locator(".studio-panel");
   await expect(studio).toBeVisible();
   await expect(studio.locator("[data-testid=studio-step-outline]")).toHaveAttribute("data-status", "done", { timeout: 240_000 });
-  await expect(studio.getByRole("button", { name: "Confirm outline and build" })).toBeEnabled();
+  await expect(studio.getByRole("button", { name: "Confirm outline and start research" })).toBeEnabled();
   await shotStudio(page, "studio-outline");
 
-  // Confirmation point A IS the build: research → content → lab → checkpoint run in order
-  // (course-studio-store.ts buildRemaining).
-  await studio.getByRole("button", { name: "Confirm outline and build" }).click();
-  for (const step of ["research", "content", "lab", "checkpoint"]) {
+  // Confirmation A starts research only. Lesson content stays untouched until the learner asks for
+  // a specific section, so a long course can be produced and reviewed one section at a time.
+  await studio.getByRole("button", { name: "Confirm outline and start research" }).click();
+  const researchStatus = await waitForStep(page, "research", 15 * 60_000);
+  await shotStudio(page, "studio-research");
+  expect(researchStatus, 'step "research" did not finish cleanly').toBe("done");
+
+  await studio.getByRole("button", { name: "Lessons" }).click();
+  const firstSection = studio.getByTestId("section-1");
+  await expect(firstSection).toBeVisible();
+  await firstSection.getByLabel("Optional guidance for this section").fill(
+    "用中文直观解释这一节，并加入一个与导数几何意义相关、步骤完整的例题。",
+  );
+  await firstSection.getByRole("button", { name: "Generate section" }).click();
+  await expect(firstSection).toHaveAttribute("data-status", "done", { timeout: 15 * 60_000 });
+  await expect(firstSection.locator("[data-done=true]")).toHaveCount(3);
+  await shotStudio(page, "studio-section-1-generated");
+
+  // "Generate all" is explicit and still calls exactly the same per-section writer.
+  await studio.getByRole("button", { name: "Generate all remaining sections" }).click();
+  const contentStatus = await waitForStep(page, "content", 25 * 60_000);
+  await shotStudio(page, "studio-content");
+  expect(contentStatus, 'step "content" did not finish cleanly').toBe("done");
+
+  // Labs and the checkpoint are a separate phase, only started once the learner asks
+  // for them. This keeps a long section-generation phase resumable and observable.
+  await studio.getByRole("button", { name: "Finish course: build lab and checkpoint" }).click();
+  for (const step of ["lab", "checkpoint"]) {
     const status = await waitForStep(page, step, 15 * 60_000);
     await shotStudio(page, `studio-${step}`);
     expect(status, `step "${step}" did not finish cleanly`).toBe("done");
@@ -303,6 +324,54 @@ test("the studio builds a course through the guide, the learner validates it, an
   await expect(rows.first()).toContainText(/导数/);
   await expect(rows.first().locator("[data-course-status=validated]")).toHaveText(/Validated/i);
   await shot(page, "my-courses-installed");
+
+  // Open the generated course with the same sidebar entry a learner uses, then prove the
+  // generated lab actually mounted and its controls work inside the real double iframe.
+  // `UserExplore` -> `CoursewareFrame` -> wrapper-created inner frame -> `#lab-root`.
+  await visit(page, "/");
+  const generated = page.locator(".module-link").filter({ hasText: /导数/ }).first();
+  await expect(generated).toBeVisible({ timeout: 30_000 });
+  await generated.click();
+  await expect(page.locator(".user-lab")).toHaveAttribute("data-user-lab-status", "ready", {
+    timeout: 90_000,
+  });
+  const outer = page.frameLocator('iframe[title="courseware-sandbox"]');
+  const liveLab = outer.frameLocator("iframe");
+  const labRoot = liveLab.locator("#lab-root");
+  await expect(labRoot).toBeVisible({ timeout: 30_000 });
+  await expect(labRoot).not.toHaveText(/^$/);
+  const control = labRoot
+    .locator(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+        '[role="button"]:not([aria-disabled="true"]), [role="slider"]',
+    )
+    .first();
+  await expect(control).toBeVisible({ timeout: 30_000 });
+  const before = await labRoot.innerHTML();
+  const controlKind = await control.evaluate((element) => {
+    if (element instanceof HTMLInputElement) return `input:${element.type}`;
+    if (element instanceof HTMLSelectElement) return "select";
+    return element.tagName.toLowerCase();
+  });
+  if (controlKind === "input:range") {
+    await control.focus();
+    await control.press("ArrowRight");
+  } else if (controlKind === "input:checkbox" || controlKind === "input:radio") {
+    await control.check();
+  } else if (controlKind === "input") {
+    await control.fill("2");
+  } else if (controlKind === "select") {
+    const options = await control.locator("option").count();
+    if (options > 1) await control.selectOption({ index: 1 });
+    else await control.click();
+  } else {
+    await control.click();
+  }
+  await expect
+    .poll(async () => labRoot.innerHTML(), { message: "the live lab control changed nothing", timeout: 15_000 })
+    .not.toBe(before);
+  await page.locator(".explore-scroll").scrollIntoViewIfNeeded();
+  await shot(page, "installed-course-live-lab");
 });
 
 test("a built-in course still renders after everything above", async ({ page }) => {

@@ -256,4 +256,86 @@ describe("pipeline", () => {
     state = await runStep("research", state, { ...NO_DEPS(), runners });
     expect(state.statuses.research).toBe("error");
   });
+
+  it("derives section progress when recovering a legacy draft with valid content", () => {
+    const state = {
+      ...createStudioState("my-lab", "My lab"),
+      sections: bandSafeSections(),
+      confirmedA: true,
+      statuses: {
+        outline: "done" as const,
+        research: "done" as const,
+        content: "done" as const,
+        lab: "idle" as const,
+        checkpoint: "idle" as const,
+      },
+    };
+
+    const recovered = pipeline.recoverStudioDraft(state);
+
+    expect(Object.values(recovered.sectionProgress ?? {})).toHaveLength(HEADINGS.length * 3);
+    expect(Object.values(recovered.sectionProgress ?? {}).every((progress) => progress.status === "done")).toBe(true);
+    expect(pipeline.isContentComplete(recovered)).toBe(true);
+    expect(recovered.statuses.content).toBe("done");
+  });
+
+  it("keeps legacy content that fails the current schema out of completed progress", () => {
+    const sections = bandSafeSections();
+    sections.simple[HEADINGS[0]] = "TODO";
+    const state = {
+      ...createStudioState("my-lab", "My lab"),
+      sections,
+      confirmedA: true,
+      statuses: {
+        outline: "done" as const,
+        research: "done" as const,
+        content: "done" as const,
+        lab: "idle" as const,
+        checkpoint: "idle" as const,
+      },
+    };
+
+    const recovered = pipeline.recoverStudioDraft(state);
+
+    expect(recovered.sectionProgress?.[`simple/${HEADINGS[0]}`]).toBeUndefined();
+    expect(pipeline.isContentComplete(recovered)).toBe(false);
+    expect(recovered.statuses.content).toBe("idle");
+  });
+
+  it("clears transient running states left by a recovered draft", () => {
+    const state = createStudioState("my-lab", "My lab");
+    state.statuses.content = "running";
+    state.statuses.lab = "running";
+    state.sectionProgress = { [`standard/${HEADINGS[0]}`]: { status: "running" } };
+
+    const recovered = pipeline.recoverStudioDraft(state);
+
+    expect(recovered.statuses.content).toBe("idle");
+    expect(recovered.statuses.lab).toBe("idle");
+    expect(recovered.sectionProgress?.[`standard/${HEADINGS[0]}`]?.status).toBe("idle");
+  });
+
+  it("downgrades persisted done progress when its section content no longer validates", () => {
+    const sections = bandSafeSections();
+    sections.simple[HEADINGS[0]] = "TODO";
+    const state = {
+      ...createStudioState("my-lab", "My lab"),
+      sections,
+      confirmedA: true,
+      statuses: {
+        outline: "done" as const,
+        research: "done" as const,
+        content: "done" as const,
+        lab: "idle" as const,
+        checkpoint: "idle" as const,
+      },
+      sectionProgress: { [`simple/${HEADINGS[0]}`]: { status: "done" as const } },
+    };
+
+    const recovered = pipeline.recoverStudioDraft(state);
+
+    expect(recovered.sectionProgress?.[`simple/${HEADINGS[0]}`]?.status).toBe("idle");
+    expect(pipeline.isContentComplete(recovered)).toBe(false);
+    expect(recovered.statuses.content).toBe("idle");
+  });
 });

@@ -33,18 +33,19 @@ export function browserBaseUrl(config: ProviderConfig): string {
 export function buildModel(config: ProviderConfig, secret: string | null): LanguageModelV4 {
   const preset = presetById(config.id);
   const apiKey = secret ?? "";
+  const baseURL = browserBaseUrl(config);
 
   switch (preset?.protocol ?? "openai-compatible") {
     case "openai":
-      return createOpenAI({ apiKey, baseURL: config.baseUrl })(config.model);
+      return createOpenAI({ apiKey, baseURL })(config.model);
     case "anthropic":
-      return createAnthropic({ apiKey })(config.model);
+      return createAnthropic({ apiKey, baseURL })(config.model);
     case "google":
-      return createGoogle({ apiKey })(config.model);
+      return createGoogle({ apiKey, baseURL })(config.model);
     case "openai-compatible":
       return createOpenAICompatible({
         name: config.id,
-        baseURL: browserBaseUrl(config),
+        baseURL,
         apiKey,
         headers: config.extraHeaders,
       })(config.model);

@@ -2,10 +2,10 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
 import { readabilityIssues } from "../../../scripts/lib/readability-core.mjs";
 import type { ExplanationMode, Issue } from "@app/lib/course-validator/types";
-import { SectionSchema } from "../schemas";
-import { generateStructured } from "../structured";
+import { GeneratedSectionSchema } from "../schemas";
+import { generateStructured, StructuredOutputError } from "../structured";
 import type { StructuredRung } from "../types";
-import { contentPrompt, repairPrompt } from "../prompts";
+import { contentPrompt, repairPrompt, type SectionPromptContext } from "../prompts";
 import { LESSON_HEADINGS, type OutlineLike } from "../lesson";
 
 /** A section-level failure: the lesson rule it breaks, plus the measured numbers a repair can act on. */
@@ -29,6 +29,40 @@ export interface ContentState {
   sections: Record<ExplanationMode, Record<string, string>>;
   /** Written as `"<mode>/<heading>" -> status` so the UI can mark one section without touching its siblings. */
   statuses?: Record<string, string>;
+}
+
+export interface ContentTarget {
+  mode: ExplanationMode;
+  sectionHeading: string;
+  /** Optional learner steer for this generation; stored by the Studio after the call succeeds. */
+  note?: string;
+}
+
+/**
+ * Assemble the bounded context for one section. Plain and simple are grounded in the finished
+ * standard section for the same heading; every mode receives already-written neighbours for
+ * continuity. Unwritten neighbours are omitted, so a section can always be generated alone.
+ */
+export function sectionPromptContext(
+  state: Pick<ContentState, "sections">,
+  mode: ExplanationMode,
+  sectionHeading: string,
+  note?: string,
+): SectionPromptContext {
+  const index = LESSON_HEADINGS.indexOf(sectionHeading as (typeof LESSON_HEADINGS)[number]);
+  if (index < 0) return { note };
+  const neighbourHeadings = [LESSON_HEADINGS[index - 1], LESSON_HEADINGS[index + 1]].filter(Boolean);
+  const neighbours = neighbourHeadings.flatMap((heading) => {
+    const markdown = state.sections[mode]?.[heading] || state.sections.standard?.[heading];
+    return markdown ? [{ heading, markdown }] : [];
+  });
+  return {
+    ...(note?.trim() ? { note } : {}),
+    ...(mode !== "standard" && state.sections.standard?.[sectionHeading]
+      ? { reference: state.sections.standard[sectionHeading] }
+      : {}),
+    ...(neighbours.length > 0 ? { neighbours } : {}),
+  };
 }
 
 /**
@@ -56,17 +90,24 @@ export function sectionReadabilityIssues(text: string, mode: ExplanationMode, pa
 export async function runContent(
   state: ContentState,
   deps: ContentDeps,
-  { mode, sectionHeading }: { mode: ExplanationMode; sectionHeading: string },
+  { mode, sectionHeading, note }: ContentTarget,
 ): Promise<StepResult<string>> {
   if (!state.outline) return { ok: false, issues: [{ code: "lesson/headings", path: "content", message: "No outline to write from." }] };
-  const { system, prompt } = contentPrompt(state.outline, mode, sectionHeading);
+  if (!LESSON_HEADINGS.includes(sectionHeading as (typeof LESSON_HEADINGS)[number])) {
+    return {
+      ok: false,
+      issues: [{ code: "lesson/headings", path: `content/${mode}.mdx`, message: `"${sectionHeading}" is not a lesson heading.` }],
+    };
+  }
+  const context = sectionPromptContext(state, mode, sectionHeading, note);
+  const { system, prompt } = contentPrompt(state.outline, mode, sectionHeading, context);
   const key = `${mode}/${sectionHeading}`;
   let markdown: string;
   let repairRounds = 0;
   try {
     const first = await generateStructured({
       model: deps.model,
-      schema: SectionSchema,
+      schema: GeneratedSectionSchema,
       jsonSchema: deps.jsonSchemaFor(),
       system,
       prompt,
@@ -76,8 +117,9 @@ export async function runContent(
     markdown = first.value.markdown;
     repairRounds += first.repairRounds;
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") throw error;
-    const issues = (error as { issues?: Array<{ path: string; message: string }> }).issues ?? [];
+    if (!(error instanceof StructuredOutputError)) throw error;
+    if (state.statuses) state.statuses[key] = "needs-human";
+    const issues = error.issues;
     return {
       ok: false,
       issues: issues.map((issue) => ({ code: "lesson/headings", path: `content/${mode}.mdx`, message: `${issue.path}: ${issue.message}` })),
@@ -94,7 +136,7 @@ export async function runContent(
     try {
       const second = await generateStructured({
         model: deps.model,
-        schema: SectionSchema,
+        schema: GeneratedSectionSchema,
         jsonSchema: deps.jsonSchemaFor(),
         system: repair.system,
         prompt: repair.prompt,
@@ -105,8 +147,8 @@ export async function runContent(
       markdown = second.value.markdown;
       issues = sectionReadabilityIssues(markdown, mode);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") throw error;
-      const failed = (error as { issues?: Array<{ path: string; message: string }> }).issues ?? [];
+      if (!(error instanceof StructuredOutputError)) throw error;
+      const failed = error.issues;
       issues = [...issues, ...failed.map((issue) => ({ code: "lesson/headings" as const, path: `content/${mode}.mdx`, message: `${issue.path}: ${issue.message}` }))];
     }
   }

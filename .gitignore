@@ -33,3 +33,7 @@ playwright-report/
 e2e-output/
 e2e-outputs-*/
 test-results/
+
+# Local visual-QA screenshots and helper scripts.
+artifacts/
+ailg-*.cjs

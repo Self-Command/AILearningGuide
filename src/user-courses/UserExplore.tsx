@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ModuleContext } from "@app/module-sdk";
-import { bundleJsx, initBundler } from "@app/sandbox/bundler";
+import { bundleJsx, initBundler, labDocument } from "@app/sandbox/bundler";
 import { CoursewareFrame } from "@app/sandbox/CoursewareFrame";
 
 /**
@@ -18,15 +18,6 @@ import { CoursewareFrame } from "@app/sandbox/CoursewareFrame";
 
 type BundledLab = { status: "loading" } | { status: "ready"; document: string } | { status: "error"; message: string };
 
-/**
- * The stage-0 document shape: a root div plus the compiled script. `CoursewareFrame` prepends the
- * CSP and creates the sandboxed frame; the inner document has no module loader, which is why the
- * bundler inlines React and the module-sdk shim into one script.
- */
-function labDocument(code: string) {
-  return `<div id="lab-root"></div><script>${code}</script>`;
-}
-
 export function UserExplore({ source }: { source: string } & ModuleContext) {
   const [lab, setLab] = useState<BundledLab>({ status: "loading" });
 
@@ -40,7 +31,7 @@ export function UserExplore({ source }: { source: string } & ModuleContext) {
     void (async () => {
       try {
         await initBundler();
-        const bundled = await bundleJsx(source);
+        const bundled = await bundleJsx(source, true);
         if (disposed) return;
         setLab("code" in bundled ? { status: "ready", document: labDocument(bundled.code) } : { status: "error", message: bundled.error });
       } catch (error) {

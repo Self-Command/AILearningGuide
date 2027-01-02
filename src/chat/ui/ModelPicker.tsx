@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listModels } from "@app/chat/providers/discover";
 import { presetById, providerPresets } from "@app/chat/providers/presets";
+import { browserBaseUrl } from "@app/chat/providers/registry";
 import type { ModelInfo, ProviderConfig, ProviderId } from "@app/chat/types";
 import { isDesktop, providerConfigStore, secretStore } from "@app/platform";
 import type { ModelSlot } from "@app/platform";
@@ -42,7 +43,10 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
       if (!preset) return;
       setLoading((state) => ({ ...state, [config.id]: true }));
       try {
-        const found = await listModels(preset, config, secret);
+        // Browser model discovery must use the same origin proxy as generation. Vendor APIs do
+        // not send CORS headers, and silently falling back to manual entry would hide that a
+        // provider's live model list was never reachable.
+        const found = await listModels(preset, { ...config, baseUrl: browserBaseUrl(config) }, secret);
         setModels((state) => ({ ...state, [config.id]: found }));
         setFailed((state) => ({ ...state, [config.id]: undefined }));
       } catch (error) {

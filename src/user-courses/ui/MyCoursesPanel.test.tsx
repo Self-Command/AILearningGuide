@@ -1,9 +1,13 @@
 import { act, createElement } from "react";
+import "fake-indexeddb/auto";
+import { makePackage } from "@app/lib/course-validator/test-helpers";
+import { modulesBySlug } from "@app/modules/registry";
+import { hydrateUserCourses } from "@app/user-courses/registry-merge";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoredCourse } from "@app/user-courses/types";
 import type { CoursePackage } from "@app/lib/course-validator/types";
-import { MyCoursesPanel, type MyCoursesPanelDeps } from "./MyCoursesPanel";
+import { defaultPanelDeps, MyCoursesPanel, type MyCoursesPanelDeps } from "./MyCoursesPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,6 +75,31 @@ afterEach(() => {
 });
 
 describe("MyCoursesPanel", () => {
+  it("makes a real installation available immediately without reloading the browser", async () => {
+    const deps = defaultPanelDeps();
+    try {
+      const result = await deps.install(makePackage());
+      expect(result.ok).toBe(true);
+      deps.refreshModules();
+      expect(modulesBySlug.get("my-lab")?.title).toBe("My lab");
+    } finally {
+      await deps.repository.delete("user-my-lab");
+      await hydrateUserCourses(deps.repository);
+    }
+  });
+
+  it("preserves built-in routes when an edited outline requests an existing slug", async () => {
+    const deps = defaultPanelDeps();
+    try {
+      const result = await deps.install(makePackage({ slug: "attention", folder: "attention" }));
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.issues[0].code).toBe("studio/slug");
+    } finally {
+      await deps.repository.delete("user-attention");
+      await hydrateUserCourses(deps.repository);
+    }
+  });
+
   it("stays usable when the course repository cannot be read (private mode, missing folder)", async () => {
     mount({
       repository: {

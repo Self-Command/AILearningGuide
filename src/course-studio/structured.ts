@@ -124,6 +124,15 @@ export async function generateStructured<T>({
   maxRepair = 2,
   signal,
 }: GenerateStructuredOptions<T>): Promise<GenerateStructuredResult<T>> {
+  const truncated = { issues: [{ path: "(root)", message: `The reply reached the ${MAX_OUTPUT_TOKENS} token limit. Return a shorter, complete JSON object with all required fields.` }] };
+  const parseReply = (text: string) => {
+    try {
+      return validate(parseJson(text), schema);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return { issues: [{ path: "(root)", message: "Return a single valid JSON object. Escape line breaks and quotes inside strings." }] };
+    }
+  };
   // The `none` rung has no schema channel, so the JSON Schema travels inside the prompt. Compute
   // the base ONCE so the first attempt and every repair prompt both carry it; for the other rungs
   // the base is the prompt unchanged.
@@ -146,6 +155,7 @@ export async function generateStructured<T>({
           maxRetries: 0,
           abortSignal: signal,
         });
+        if (result.finishReason === "length") return truncated;
         return { value: result.output as T };
       }
       const result = await generateText({
@@ -157,17 +167,12 @@ export async function generateStructured<T>({
         maxRetries: 0,
         abortSignal: signal,
       });
-      if (result.finishReason === "length") {
-        throw new StructuredOutputError(
-          [[{ path: "", message: `The reply was cut off at the output limit (${MAX_OUTPUT_TOKENS} tokens); write a shorter reply.` }]],
-        );
-      }
-      const parsed = rung === "json-object" ? parseViaOutputJson(result.output) : parseJson(result.text);
-      return validate(parsed, schema);
+      if (result.finishReason === "length") return truncated;
+      return rung === "json-object" ? validate(result.output, schema) : parseReply(result.text);
     } catch (error) {
       if (isAbort(error)) throw error;
       if (NoObjectGeneratedError.isInstance(error)) {
-        return validate(parseJson(error.text ?? ""), schema);
+        return error.finishReason === "length" ? truncated : parseReply(error.text ?? "");
       }
       throw error;
     }
@@ -187,10 +192,6 @@ export async function generateStructured<T>({
     history.push(issues);
   }
   throw new StructuredOutputError(history);
-}
-
-function parseViaOutputJson(output: unknown): unknown {
-  return output;
 }
 
 function validate<T>(parsed: unknown, schema: ZodType<T>): { value: T } | { issues: StructuredIssue[] } {

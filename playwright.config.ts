@@ -26,7 +26,10 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1440, height: 900 },
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    // The live run receives a real provider key and the trace captures network
+    // payloads and browser storage. Keep it off so a failed artifact can never
+    // publish credentials alongside the screenshots.
+    trace: "off",
   },
   outputDir: "e2e-output",
 });

@@ -23,7 +23,7 @@ jobs:
   accept:
     name: Build, serve, and drive the real UI
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -37,6 +37,49 @@ jobs:
       - name: Build the production bundle
         run: npm run build
 
+      - name: Resolve the Zhipu model from the live models API
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ZHIPU_API_KEY" ]; then
+            echo "::error::ZHIPU_API_KEY is not configured; refusing to skip production acceptance."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --retry 3 --retry-all-errors --retry-delay 2 \
+            "https://open.bigmodel.cn/api/paas/v4/models" \
+            -H "Authorization: Bearer $ZHIPU_API_KEY" \
+            --output "$RUNNER_TEMP/zhipu-models.json"
+          model="$(
+            MODEL_RESPONSE="$RUNNER_TEMP/zhipu-models.json" node <<'NODE'
+          const fs = require("node:fs");
+          const payload = JSON.parse(fs.readFileSync(process.env.MODEL_RESPONSE, "utf8"));
+          const entries = Array.isArray(payload?.data) ? payload.data : [];
+          const ids = entries
+            .map((entry) => (typeof entry === "string" ? entry : entry?.id))
+            .filter(Boolean);
+          const selected = "glm-5.4";
+          if (!ids.includes(selected)) {
+            console.error(`glm-5.4 is not available. Live model ids: ${ids.join(", ")}`);
+            process.exit(1);
+          }
+          fs.writeFileSync(
+            `${process.env.RUNNER_TEMP}/model-verification.json`,
+            JSON.stringify({
+              provider: "zhipu",
+              source: "https://open.bigmodel.cn/api/paas/v4/models",
+              selected,
+              available: ids,
+            }, null, 2) + "\n",
+          );
+          process.stdout.write(selected);
+          NODE
+          )"
+          echo "E2E_MODEL=$model" >> "$GITHUB_ENV"
+          echo "Verified live Zhipu model: $model" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
@@ -44,8 +87,16 @@ jobs:
         env:
           E2E_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
           E2E_PROVIDER: zhipu
-          E2E_MODEL: glm-5.4
         run: npx playwright test
+
+      - name: Preserve the live-model verification evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p e2e-output
+          if [ -f "$RUNNER_TEMP/model-verification.json" ]; then
+            cp "$RUNNER_TEMP/model-verification.json" e2e-output/model-verification.json
+          fi
 
       - name: Upload the screenshots as acceptance evidence
         if: always()

@@ -106,6 +106,15 @@ describe("researchPrompt", () => {
 });
 
 describe("contentPrompt", () => {
+  it("keeps Chinese, per-section guidance, terminology and bounded context across modes", () => {
+    const { prompt } = contentPrompt({ ...outline, title: "高等数学", glossary: [{ term: "导数", definition: "差商的极限" }] }, "plain", "What it is", {
+      note: "以切线为例", reference: "标准正文", neighbours: [{ heading: "The big picture", markdown: "上文" + "长".repeat(920) + "末尾" }],
+    });
+    expect(prompt).toMatch(/Chinese|中文/);
+    for (const text of ["以切线为例", "导数", "差商的极限", "标准正文", "上文"]) expect(prompt).toContain(text);
+    expect(prompt).not.toContain("末尾");
+  });
+
   it("requires both markers in simple and plain and neither in standard", () => {
     for (const mode of ["simple", "plain"] as const) {
       const { prompt } = contentPrompt(outline, mode, "How to play with it");
@@ -145,6 +154,8 @@ describe("labPrompt", () => {
     expect(prompt).toContain("In this lab: ");
     expect(prompt).toContain("In general: ");
     expect(prompt).toContain("module-sdk");
+    expect(prompt).toMatch(/controls.*notice.*arrays/i);
+    expect(prompt).toMatch(/summary.*80 characters/i);
   });
 });
 

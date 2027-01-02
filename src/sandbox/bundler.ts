@@ -64,10 +64,14 @@ const VENDORED: ReadonlyMap<string, string> = new Map([
  * SDK shim, and reports anything else as an error, so the bundle is self-contained and cannot
  * reach the network.
  */
-function vendoredPlugin(esbuild: Esbuild): EsbuildPlugin {
+function vendoredPlugin(esbuild: Esbuild, lab?: string): EsbuildPlugin {
   return {
     name: "vendored-react-and-sdk",
     setup(build) {
+      if (lab !== undefined) {
+        build.onResolve({ filter: /^studio:lab$/ }, () => ({ path: "Explore.tsx", namespace: "studio" }));
+        build.onLoad({ filter: /.*/, namespace: "studio" }, () => ({ contents: lab, loader: "tsx" }));
+      }
       build.onResolve({ filter: /.*/ }, (args) => {
         if (VENDORED.has(args.path)) return { path: args.path, namespace: "vendored" };
         if (args.path === "@app/module-sdk") {
@@ -183,7 +187,7 @@ function engine(): Esbuild {
  * `line:column` of a syntax error, so the caller can show the model what to fix.
  */
 export async function bundleJsx(
-  source: string,
+  source: string, mountLab = false,
 ): Promise<{ code: string } | { error: string }> {
   for (const specifier of referencedModules(source)) {
     if (!ALLOWED_IMPORTS.has(specifier)) {
@@ -198,7 +202,7 @@ export async function bundleJsx(
       const esbuild = engine();
       const result = await esbuild.build({
       stdin: {
-        contents: source,
+        contents: mountLab ? LAB_ENTRY : source,
         loader: "jsx",
         resolveDir: ".",
       },
@@ -209,7 +213,7 @@ export async function bundleJsx(
       jsx: "automatic",
       target: "es2022",
       write: false,
-      plugins: [vendoredPlugin(esbuild)],
+      plugins: [vendoredPlugin(esbuild, mountLab ? source : undefined)],
       logLevel: "silent",
     });
       return { code: result.outputFiles[0]?.text ?? "" };
@@ -225,4 +229,28 @@ export async function bundleJsx(
       return { error: messages.length ? messages.join("\n") : String(error) };
     }
   });
+}
+
+const LAB_ENTRY = `
+import { createRoot } from "react-dom/client";
+import { useState } from "react";
+import Explore from "studio:lab";
+function Lab() {
+  const [state, setState] = useState({});
+  return <Explore state={state} setState={setState} currentStep={0} mode="standard" narrate={() => {}} />;
+}
+createRoot(document.getElementById("lab-root")).render(<Lab />);
+`;
+
+export function labDocument(code: string): string {
+  return `<style>
+    :root { font: 15px/1.55 system-ui, sans-serif; color: #172f38; background: #fafcfb }
+    * { box-sizing: border-box }
+    body { margin: 0; overflow-wrap: anywhere }
+    .lab-surface { padding: 16px; margin: 8px; background: white; border: 1px solid #d9e5e1; border-radius: 12px }
+    input, button, select { font: inherit; accent-color: #147361; max-width: 100% }
+    input[type=range] { width: 100% }
+    svg { max-width: 100% }
+    button { cursor: pointer }
+  </style><div id="lab-root"></div><script>${code.replace(/<\/script/gi, "<\\/script")}</script>`;
 }

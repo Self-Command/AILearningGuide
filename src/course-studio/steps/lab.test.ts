@@ -137,6 +137,23 @@ describe("runLab", () => {
     }
   });
 
+  it("rejects a module that cannot supply the default component to the sandbox mount", async () => {
+    const { runLab } = await import("./lab");
+    const source = sourceWithHeatmap.replace("export default", "export");
+    const model = scriptedModel(Array(2).fill({ source, cardInfo: { Heatmap: cardInfo("Heatmap") } }));
+    const result = await runLab(state(), { model, rung: "none", signal: new AbortController().signal });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.message).toMatch(/default/i);
+  });
+
+  it("does not accept an empty lab with no surfaces or explanations", async () => {
+    const { runLab } = await import("./lab");
+    const model = scriptedModel(Array(2).fill({ source: "export default () => null", cardInfo: {} }));
+    const result = await runLab(state(), { model, rung: "none", signal: new AbortController().signal });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.message).toMatch(/LabSurface/);
+  });
+
   it("feeds a bundler error back once, then accepts the fixed source", async () => {
     const { runLab } = await import("./lab");
     const model = scriptedModel([

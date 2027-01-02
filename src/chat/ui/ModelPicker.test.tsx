@@ -99,6 +99,14 @@ describe("ModelPicker", () => {
     await waitFor(() => expect(store.setSlotModel).toHaveBeenCalledWith("review", "openai", "gpt-6-astra"));
   });
 
+  it("discovers browser models through the provider proxy", async () => {
+    store.list.mockResolvedValue([config("openai")]);
+    vi.mocked(listModels).mockResolvedValue([{ id: "gpt-6-astra", displayName: "Astra" }]);
+    render(<ModelPicker slot="chat" />);
+    await waitFor(() => expect(listModels).toHaveBeenCalled());
+    expect(vi.mocked(listModels).mock.calls[0][1].baseUrl).toMatch(/\/provider-proxy\/openai$/);
+  });
+
   it("asks for the key again on desktop when the keychain cannot be read back", async () => {
     vi.mocked(secretStore).mockReturnValue({
       get: vi.fn(async () => null),

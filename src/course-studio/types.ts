@@ -9,6 +9,16 @@ export type StudioStep = "outline" | "research" | "content" | "lab" | "checkpoin
 
 export type StepStatus = "idle" | "running" | "done" | "needs-human" | "error";
 
+/** Durable, per-section outcome used by the section-by-section Studio workflow. */
+export interface SectionProgress {
+  status: StepStatus;
+  retryAsSection?: boolean;
+  updatedAt?: string;
+  repairRounds?: number;
+  error?: string;
+  issues?: Array<Issue | StudioIssue>;
+}
+
 /** Which structured-output rung the model answered on, recorded so a course's provenance is honest. */
 export type StructuredRung = "strict" | "schema" | "json-object" | "none";
 
@@ -42,7 +52,6 @@ export interface Provenance {
   repairRounds: Record<StudioStep, number>;
 }
 
-/** Everything a course-in-progress holds. Not persisted until it is installed as a user course. */
 export interface StudioState {
   id: string;
   slug: string;
@@ -53,6 +62,10 @@ export interface StudioState {
   references: StudioReference[];
   /** Per reading mode, the section bodies keyed by their `##` heading. */
   sections: Record<ExplanationMode, Record<string, string>>;
+  /** Per-mode section progress keyed by `<mode>/<heading>`. */
+  sectionProgress?: Record<string, SectionProgress>;
+  /** Learner guidance keyed by lesson heading; applies to every mode generated for that heading. */
+  sectionNotes?: Record<string, string>;
   lab?: { source: string; cardInfo: Record<string, CourseCardInfo> };
   checkpoint?: CourseCheckpoint[];
   issues: Array<Issue | StudioIssue>;
@@ -77,6 +90,8 @@ export type StudioIssueCode =
   | "studio/schema"
   /** A model call did not answer within the step budget; the step can be rerun. */
   | "studio/timeout"
+  /** A model call failed at the provider boundary; the step can be rerun. */
+  | "studio/provider"
   | "studio/import";
 
 export interface StudioIssue {
