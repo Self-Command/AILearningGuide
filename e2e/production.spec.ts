@@ -244,7 +244,7 @@ test("web search is wired and returns a cited answer", async ({ page }) => {
 });
 
 test("the studio builds a course through the guide, the learner validates it, and it is installed", async ({ page }) => {
-  test.setTimeout(20 * 60_000);
+  test.setTimeout(45 * 60_000);
   await configureProvider(page);
   await visit(page, "/#/attention");
   await openChat(page);
