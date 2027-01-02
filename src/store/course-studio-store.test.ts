@@ -143,7 +143,7 @@ describe("useCourseStudioStore", () => {
       } as never));
       const started = useCourseStudioStore.getState().start("my-lab", "My lab", { topic: "t", audience: "a" });
       await started;
-      useCourseStudioStore.setState({ state: { ...useCourseStudioStore.getState().state!, confirmedA: true }, stepTimeoutMs: 30 });
+      useCourseStudioStore.setState({ state: { ...useCourseStudioStore.getState().state!, confirmedA: true }, stepTimeoutMs: 30, stepRetries: 0 });
 
       const build = useCourseStudioStore.getState().buildRemaining();
       await build;
@@ -153,6 +153,45 @@ describe("useCourseStudioStore", () => {
       expect(state.issues[0]?.code).toBe("studio/timeout");
       expect(state.issues[0]?.message).toMatch(/timed out/);
       expect(useCourseStudioStore.getState().busy).toBe(false);
+    } finally {
+      useCourseStudioStore.setState({ stepTimeoutMs: store.DEFAULT_STEP_TIMEOUT_MS, stepRetries: store.DEFAULT_STEP_RETRIES });
+    }
+  });
+
+  it("retries a step once after a timeout and keeps the retry's result", async () => {
+    try {
+      let researchCalls = 0;
+      setStudioDepsForTests(async (signal) => ({
+        model: null as never,
+        rung: "schema",
+        modules: [],
+        signal,
+        runners: {
+          outline: async () => ({ ok: true, data: { outline: outlineData } }) as never,
+          research: (_state: never, deps: { signal?: AbortSignal }) => {
+            researchCalls += 1;
+            if (researchCalls === 1) {
+              return new Promise<never>((_resolve, reject) => {
+                deps.signal?.addEventListener("abort", () => {
+                  const error = new Error("aborted");
+                  error.name = "AbortError";
+                  reject(error);
+                });
+              });
+            }
+            return Promise.resolve({ ok: true, data: { references: [] } } as never);
+          },
+        },
+      } as never));
+      await useCourseStudioStore.getState().start("my-lab", "My lab", { topic: "t", audience: "a" });
+      useCourseStudioStore.setState({ state: { ...useCourseStudioStore.getState().state!, confirmedA: true }, stepTimeoutMs: 30 });
+
+      await useCourseStudioStore.getState().buildRemaining();
+
+      expect(researchCalls).toBe(2);
+      const state = useCourseStudioStore.getState().state!;
+      expect(state.statuses.research).toBe("done");
+      expect(state.issues.map((issue) => issue.path)).not.toContain("research");
     } finally {
       useCourseStudioStore.setState({ stepTimeoutMs: store.DEFAULT_STEP_TIMEOUT_MS });
     }
