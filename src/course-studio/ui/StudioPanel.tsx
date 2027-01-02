@@ -6,6 +6,7 @@ import { useCourseStudioStore } from "@app/store/course-studio-store";
 import { OutlineEditor } from "./OutlineEditor";
 import { ReferenceReview } from "./ReferenceReview";
 import { SectionPreview } from "./SectionPreview";
+import { SectionGenerator } from "./SectionGenerator";
 import { CheckpointPreview } from "./CheckpointPreview";
 import { LabPreview } from "./LabPreview";
 import "./studio.css";
@@ -39,7 +40,13 @@ export function StudioPanel() {
   const error = useCourseStudioStore((store) => store.error);
   const confirmA = useCourseStudioStore((store) => store.confirmA);
   const confirmB = useCourseStudioStore((store) => store.confirmB);
+  const cancel = useCourseStudioStore((store) => store.cancel);
+  const runStep = useCourseStudioStore((store) => store.runStep);
   const regenerate = useCourseStudioStore((store) => store.regenerate);
+  const generateSection = useCourseStudioStore((store) => store.generateSection);
+  const generateRemainingSections = useCourseStudioStore((store) => store.generateRemainingSections);
+  const buildRemaining = useCourseStudioStore((store) => store.buildRemaining);
+  const setSectionNote = useCourseStudioStore((store) => store.setSectionNote);
   const updateOutline = useCourseStudioStore((store) => store.updateOutline);
   const removeReference = useCourseStudioStore((store) => store.removeReference);
   const [surface, setSurface] = useState<Surface>("outline");
@@ -54,12 +61,24 @@ export function StudioPanel() {
 
   const allDone = STUDIO_STEPS.every((step) => state.statuses[step] === "done");
   const confirmBDisabled = busy || !allDone || state.issues.length > 0;
+  const researchFailed =
+    state.confirmedA &&
+    !state.confirmedB &&
+    state.statuses.research !== "done" &&
+    state.statuses.research !== "running";
 
   return (
     <div className="studio-panel" aria-label="Course studio" aria-busy={busy}>
       <header className="studio-panel__header">
-        <strong>{state.outline?.title ?? state.title}</strong>
-        {busy && <small>Working…</small>}
+        <div className="studio-panel__heading">
+          <strong>{state.outline?.title ?? state.title}</strong>
+          {busy && <small>{state.confirmedA ? "Building the course…" : "Working…"}</small>}
+        </div>
+        {busy && (
+          <button type="button" className="studio-panel__stop" onClick={() => void cancel()}>
+            Stop generation
+          </button>
+        )}
       </header>
       <ol className="studio-steps" aria-label="Course steps">
         {STUDIO_STEPS.map((step) => (
@@ -99,12 +118,26 @@ export function StudioPanel() {
         {surface === "outline" && state.outline && <OutlineEditor outline={state.outline} onUpdate={updateOutline} />}
         {surface === "references" && <ReferenceReview references={state.references} onRemove={removeReference} />}
         {surface === "lessons" && state.outline && (
-          <SectionPreview
-            sections={state.sections}
-            outline={state.outline}
-            statuses={state.statuses}
-            onRegenerate={(target) => void regenerate(target as RegenerateTarget)}
-          />
+          <>
+            <SectionGenerator
+              state={state}
+              busy={busy}
+              onGenerate={(heading, options) => void generateSection(heading, options)}
+              onGenerateAll={() => void generateRemainingSections()}
+              onFinish={() => void buildRemaining()}
+              onNoteChange={setSectionNote}
+            />
+            <SectionPreview
+              state={state}
+              busy={busy}
+              onRegenerate={(target) => {
+                const sectionHeading = target.slice(target.indexOf("/") + 1);
+                const note = state.sectionNotes?.[sectionHeading];
+                if (note) void regenerate(target as RegenerateTarget, { note });
+                else void regenerate(target as RegenerateTarget);
+              }}
+            />
+          </>
         )}
         {surface === "lab" && (
           <LabPreview
@@ -119,13 +152,24 @@ export function StudioPanel() {
       </div>
       <footer className="studio-panel__footer">
         {!state.confirmedA && (
-          <button type="button" disabled={busy} onClick={confirmA}>
-            Confirm outline
+          <button type="button" disabled={busy || state.statuses.outline !== "done"} onClick={() => void confirmA()}>
+            {busy ? "Working…" : "Confirm outline and start research"}
           </button>
         )}
         {state.confirmedA && !state.confirmedB && (
           <button type="button" disabled={confirmBDisabled} onClick={confirmB}>
+            {busy ? "Building…" : ""}
             Confirm and validate
+          </button>
+        )}
+        {researchFailed && (
+          <button
+            type="button"
+            className="studio-panel__retry"
+            disabled={busy}
+            onClick={() => void runStep("research")}
+          >
+            Retry research
           </button>
         )}
         {state.confirmedB && <span className="studio-panel__ready">Validated, ready to install.</span>}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ExplanationMode, ModuleState } from "@app/module-sdk";
+import type { ProviderId } from "@app/chat/types";
 import { isDesktop, settingsSync } from "@app/platform";
 import type { SearchFocus } from "@app/search/types";
 import {
@@ -78,7 +79,7 @@ interface AppState {
   bookmarks: LearnBookmark[];
   /** The Learn section each lab was last read at, so the panel can offer to pick up there. */
   readingPositions: Record<string, ReadingPosition>;
-  provider: "none" | "openai" | "anthropic" | "google" | "compatible";
+  provider: "none" | ProviderId;
   providerModel: string;
   providerBaseUrl: string;
   /** Upper bound on a cloud reply, in tokens (`MAX_TOKENS`). */

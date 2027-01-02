@@ -15,6 +15,7 @@ export type ProviderId =
   | "together"
   | "mistral"
   | "xai"
+  | "zhipu"
   | "ollama"
   | "lmstudio"
   | "compatible";

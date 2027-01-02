@@ -30,6 +30,15 @@ export interface ProviderConfigStore {
   upsert(config: ProviderConfig): Promise<void>;
   slotModels(): Promise<SlotModels>;
   setSlotModel(slot: ModelSlot, providerId: ProviderId, modelId: string): Promise<void>;
+  /** Called after any write; a Settings page's pickers re-read instead of waiting for a reload. */
+  subscribe(listener: () => void): () => void;
+}
+
+/** Write notifications shared by every store instance; the Settings page's pickers listen. */
+const listeners = new Set<() => void>();
+
+function notifyChanged() {
+  for (const listener of listeners) listener();
 }
 
 interface ProviderExtra {
@@ -48,6 +57,14 @@ const slotKey = (slot: ModelSlot) => `slot-model:${slot}`;
 const CONFIG_PREFIX = "provider-config:";
 const MIGRATION_MARKER = "migrated_provider_config_v1";
 const SLOTS: readonly ModelSlot[] = ["chat", "generate", "review"];
+
+/** True once any provider row exists in the new store. */
+function hasAnyConfig(storage: Storage): boolean {
+  for (let index = 0; index < storage.length; index += 1) {
+    if (storage.key(index)?.startsWith(CONFIG_PREFIX)) return true;
+  }
+  return false;
+}
 
 function parseJson<T>(text: string | null | undefined): T | null {
   if (!text) return null;
@@ -69,6 +86,7 @@ function isProviderId(value: unknown): value is ProviderId {
     "together",
     "mistral",
     "xai",
+    "zhipu",
     "ollama",
     "lmstudio",
     "compatible",
@@ -133,11 +151,21 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
   const migrated = () => storage.getItem(MIGRATION_MARKER) === "1";
 
   const store: ProviderConfigStore = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     async get(id) {
       return merge(readConfig(id), id);
     },
     async list() {
-      if (!migrated()) {
+      // Only a pre-stage-3 install migrates: one with the legacy single-provider fields and no
+      // `provider-config:*` rows yet. Once the Settings page has written a row, the zustand
+      // `provider` field is the NEW value (set right before the write), not a legacy leftover —
+      // migrating it again would wipe the connection the learner just stored.
+      if (!migrated() && !hasAnyConfig(storage)) {
         // Imported lazily so this platform module never depends on the store at module load.
         const { useAppStore } = await import("@app/store/app-store");
         await migrateLegacy(
@@ -152,6 +180,7 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
           },
         );
       }
+      if (!migrated()) storage.setItem(MIGRATION_MARKER, "1");
       const ids: string[] = [];
       for (let index = 0; index < storage.length; index += 1) {
         const key = storage.key(index);
@@ -165,6 +194,7 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
     async upsert(config) {
       writeConfig(config);
       writeExtra(config.id, { capabilities: config.capabilities, extraHeaders: config.extraHeaders });
+      notifyChanged();
     },
     async slotModels() {
       const out = {} as SlotModels;
@@ -173,6 +203,7 @@ export function webProviderConfigStore(storage: Storage = localStorage): Provide
     },
     async setSlotModel(slot, providerId, modelId) {
       storage.setItem(slotKey(slot), JSON.stringify({ providerId, modelId }));
+      notifyChanged();
     },
   };
   return store;
@@ -228,11 +259,19 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
   const markMigrated = () => setSetting(DESKTOP_MIGRATION_MARKER, true);
 
   const store: ProviderConfigStore = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     async get(id) {
       return merge(await invokeFn<RustProviderConfig | null>("get_provider_config", { provider: id }));
     },
     async list() {
-      if (!(await migrated())) {
+      const existingRows = await invokeFn<RustProviderConfig[]>("list_provider_configs", {});
+      // Same guard as the web store: a pre-stage-3 install has no provider rows yet.
+      if (!(await migrated()) && existingRows.length === 0) {
         // Same lazy import as the web path. On the desktop the persisted copy is cleared through
         // the INJECTED invoke (not the store's SettingsSync, which binds the real one at module load),
         // so a test with a fake invoke observes the clear.
@@ -252,6 +291,7 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
           },
         );
       }
+      if (!(await migrated())) await markMigrated();
       const rows = await invokeFn<RustProviderConfig[]>("list_provider_configs", {});
       const merged = await Promise.all(rows.map(merge));
       return merged.filter((config): config is ProviderConfig => config !== null).sort((a, b) => a.id.localeCompare(b.id));
@@ -261,6 +301,7 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
         config: { provider: config.id, baseUrl: config.baseUrl, model: config.model, enabled: config.enabled },
       });
       await writeExtra(config.id, { capabilities: config.capabilities, extraHeaders: config.extraHeaders });
+      notifyChanged();
     },
     async slotModels() {
       const out = {} as SlotModels;
@@ -269,6 +310,7 @@ export function desktopProviderConfigStore(invokeFn: InvokeFn): ProviderConfigSt
     },
     async setSlotModel(slot, providerId, modelId) {
       await setSetting(`${DESKTOP_SLOT_PREFIX}${slot}`, { providerId, modelId });
+      notifyChanged();
     },
   };
   return store;

@@ -113,7 +113,7 @@ function wrapperScript(heartbeatMs: number, allowNullSource: boolean): string {
 
 /** The outer document the host mounts. */
 export function buildWrapper(heartbeatMs = 1_000, allowNullSource = false): string {
-  return withCsp(`<script>${wrapperScript(heartbeatMs, allowNullSource)}</script>`, WRAPPER_CSP);
+  return withCsp(`<style>html,body{height:100%;margin:0}iframe{display:block}</style><script>${wrapperScript(heartbeatMs, allowNullSource)}</script>`, WRAPPER_CSP);
 }
 
 /**

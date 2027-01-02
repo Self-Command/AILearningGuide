@@ -4,7 +4,7 @@ import { checkpointQuestions } from "@app/module-sdk";
 import type { RegisteredModule } from "@app/modules/registry";
 import type { CourseCardInfo, CoursePackage, ExplanationMode } from "./types";
 // @ts-expect-error — untyped ESM script shared with `npm run check:modules`
-import { labSurfaceLabels } from "../../../scripts/lib/lab-surfaces.mjs";
+import { labSurfaceLabels } from "../../../scripts/lib/lab-surface-labels.mjs";
 
 /**
  * Where a freshly scaffolded module's single placeholder surface is defined, relative to
@@ -20,7 +20,7 @@ function readText(file: string): string {
 /**
  * The lab source the card scanner should read for a built-in module.
  *
- * `scripts/lib/lab-surfaces.mjs` (`collectModuleLabels`) does not scan a module's own
+ * `scripts/lib/lab-surface-labels.mjs` (`collectModuleLabels`) does not scan a module's own
  * `Explore.tsx` when the module delegates its lab elsewhere: it substitutes the source that is
  * actually rendered. Two delegations exist, resolved in this order:
  *

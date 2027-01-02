@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listModels } from "@app/chat/providers/discover";
 import { presetById, providerPresets } from "@app/chat/providers/presets";
+import { browserBaseUrl } from "@app/chat/providers/registry";
 import type { ModelInfo, ProviderConfig, ProviderId } from "@app/chat/types";
 import { isDesktop, providerConfigStore, secretStore } from "@app/platform";
 import type { ModelSlot } from "@app/platform";
@@ -42,7 +43,10 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
       if (!preset) return;
       setLoading((state) => ({ ...state, [config.id]: true }));
       try {
-        const found = await listModels(preset, config, secret);
+        // Browser model discovery must use the same origin proxy as generation. Vendor APIs do
+        // not send CORS headers, and silently falling back to manual entry would hide that a
+        // provider's live model list was never reachable.
+        const found = await listModels(preset, { ...config, baseUrl: browserBaseUrl(config) }, secret);
         setModels((state) => ({ ...state, [config.id]: found }));
         setFailed((state) => ({ ...state, [config.id]: undefined }));
       } catch (error) {
@@ -54,7 +58,7 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
     [],
   );
 
- useEffect(() => {
+  const reload = useCallback(() => {
     let disposed = false;
     void (async () => {
       const [listed, slots] = await Promise.all([store.list(), store.slotModels()]);
@@ -80,6 +84,20 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
       disposed = true;
     };
   }, [discover, slot, store]);
+
+  useEffect(() => {
+    // The pickers sit below the provider form on the same Settings tab; a stored key or a
+    // changed slot must show up at once instead of after a page reload.
+    let dispose = reload();
+    const unsubscribe = store.subscribe(() => {
+      dispose();
+      dispose = reload();
+    });
+    return () => {
+      dispose();
+      unsubscribe();
+    };
+  }, [reload, store]);
 
   const choose = useCallback(
     async (providerId: ProviderId, modelId: string) => {
@@ -114,6 +132,13 @@ export function ModelPicker({ slot = "chat", desktop = isDesktop() }: { slot?: M
         <option value="" disabled>
           Choose a model
         </option>
+        {current && !options.some(({ config, model }) => config.id === current.providerId && model.id === current.modelId) && (
+          // The slot is set but discovery did not list it (CORS-blocked, or the account hides
+          // the id); show it as chosen rather than making the learner think nothing is set.
+          <option value={`${current.providerId}/${current.modelId}`}>
+            {presetById(current.providerId)?.name ?? current.providerId} · {current.modelId} (entered by hand)
+          </option>
+        )}
         {options.map(({ config, model }) => (
           <option
             key={`${config.id}/${model.id}`}

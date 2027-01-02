@@ -8,6 +8,7 @@ import { MDXProvider } from "@mdx-js/react";
 import App from "./App";
 import { bootstrapApp } from "./bootstrap";
 import { hydrateUserCourses } from "@app/user-courses/registry-merge";
+import { connectStudioDrafts, useCourseStudioStore } from "@app/store/course-studio-store";
 import "./styles.css";
 
 const mdxComponents = {
@@ -24,5 +25,12 @@ void bootstrapApp(
         </MDXProvider>
       </StrictMode>,
     ),
-  hydrateUserCourses,
+  async () => {
+    await Promise.all([
+      hydrateUserCourses(),
+      connectStudioDrafts().catch(() => {
+        useCourseStudioStore.setState({ error: "Draft storage is unavailable. Keep this window open to retain your progress." });
+      }),
+    ]);
+  },
 );

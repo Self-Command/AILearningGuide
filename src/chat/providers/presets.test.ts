@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { providerPresets, presetById } from "./presets";
 
 describe("provider presets", () => {
-  it("declares exactly the twelve providers, each id unique", () => {
-    expect(providerPresets).toHaveLength(12);
-    expect(new Set(providerPresets.map((preset) => preset.id)).size).toBe(12);
+  it("declares exactly the thirteen providers, each id unique", () => {
+    expect(providerPresets).toHaveLength(13);
+    expect(new Set(providerPresets.map((preset) => preset.id)).size).toBe(13);
     expect(providerPresets.map((preset) => preset.id).sort()).toEqual(
       [
         "anthropic",
@@ -19,8 +19,16 @@ describe("provider presets", () => {
         "openrouter",
         "together",
         "xai",
+        "zhipu",
       ].sort(),
     );
+  });
+
+  it("lists Zhipu's flagship first and points at its OpenAI-compatible endpoint", () => {
+    const zhipu = presetById("zhipu");
+    expect(zhipu?.baseUrl).toBe("https://open.bigmodel.cn/api/paas/v4");
+    expect(zhipu?.protocol).toBe("openai-compatible");
+    expect(zhipu?.staticModels[0]).toBe("glm-5.4");
   });
 
   it("lets local runtimes run without a key and the cloud vendors require one", () => {

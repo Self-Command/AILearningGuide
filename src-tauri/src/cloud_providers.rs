@@ -41,6 +41,44 @@ pub fn redact_secret(text: &str, secret: &str) -> String {
     }
 }
 
+/// A vendor preset, mirroring `src/chat/providers/presets.ts` so the desktop guide reaches every
+/// vendor the chat can. Vendors that speak the OpenAI wire protocol are routed through the
+/// compatible client at their own base url; `compatible` itself has none (the user supplies it).
+pub struct ProviderPreset {
+    pub protocol: &'static str,
+    pub base_url: &'static str,
+    pub needs_key: bool,
+}
+
+pub const PROVIDER_PRESETS: &[(&str, ProviderPreset)] = &[
+    ("openai", ProviderPreset { protocol: "openai", base_url: "https://api.openai.com/v1", needs_key: true }),
+    ("anthropic", ProviderPreset { protocol: "anthropic", base_url: "https://api.anthropic.com/v1", needs_key: true }),
+    ("google", ProviderPreset { protocol: "google", base_url: "https://generativelanguage.googleapis.com/v1beta", needs_key: true }),
+    ("openrouter", ProviderPreset { protocol: "openai-compatible", base_url: "https://openrouter.ai/api/v1", needs_key: true }),
+    ("deepseek", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.deepseek.com/v1", needs_key: true }),
+    ("groq", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.groq.com/openai/v1", needs_key: true }),
+    ("together", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.together.xyz/v1", needs_key: true }),
+    ("mistral", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.mistral.ai/v1", needs_key: true }),
+    ("xai", ProviderPreset { protocol: "openai-compatible", base_url: "https://api.x.ai/v1", needs_key: true }),
+    ("zhipu", ProviderPreset { protocol: "openai-compatible", base_url: "https://open.bigmodel.cn/api/paas/v4", needs_key: true }),
+    ("ollama", ProviderPreset { protocol: "openai-compatible", base_url: "http://localhost:11434/v1", needs_key: false }),
+    ("lmstudio", ProviderPreset { protocol: "openai-compatible", base_url: "http://localhost:1234/v1", needs_key: false }),
+    ("compatible", ProviderPreset { protocol: "openai-compatible", base_url: "", needs_key: true }),
+];
+
+pub fn provider_preset(provider: &str) -> Option<&'static ProviderPreset> {
+    PROVIDER_PRESETS.iter().find(|(id, _)| *id == provider).map(|(_, preset)| preset)
+}
+
+/// The base url a request should hit: the vendor's own, except for `compatible`, whose url the
+/// user typed into Settings.
+pub fn resolved_base_url(provider: &str, request_base_url: Option<&str>) -> String {
+    match provider_preset(provider) {
+        Some(preset) if provider != "compatible" && !preset.base_url.is_empty() => preset.base_url.to_string(),
+        _ => request_base_url.unwrap_or("").trim().to_string(),
+    }
+}
+
 fn keep_chat_model(id: &str) -> bool {
     let lower = id.to_ascii_lowercase();
     let skipped = [
@@ -178,17 +216,21 @@ pub async fn test_connection(request: ProviderTestRequest) -> Result<ProviderTes
         "google" => client
             .get("https://generativelanguage.googleapis.com/v1beta/models")
             .header("x-goog-api-key", secret),
-        "compatible" => client
-            .get(compatible_models_url(request.base_url.as_deref().unwrap_or("")))
-            .bearer_auth(secret),
-        other => {
-            return Ok(ProviderTestResult {
-                ok: false,
-                message: format!("Unknown provider: {other}"),
-                model: None,
-                models: Vec::new(),
-            });
-        }
+        // Every OpenAI-wire vendor (the `compatible` gateway, DeepSeek, Groq, Ollama, …) lists
+        // models at `<base url>/models` with a bearer token.
+        other => match provider_preset(other).filter(|preset| preset.protocol == "openai-compatible") {
+            Some(_) => client
+                .get(compatible_models_url(&resolved_base_url(other, request.base_url.as_deref())))
+                .bearer_auth(secret),
+            None => {
+                return Ok(ProviderTestResult {
+                    ok: false,
+                    message: format!("Unknown provider: {other}"),
+                    model: None,
+                    models: Vec::new(),
+                });
+            }
+        },
     };
 
     let response = request_builder.send().await.map_err(|error| redact_secret(&error.to_string(), secret))?;
@@ -664,7 +706,8 @@ async fn complete_google(
 
 pub async fn chat(app: AppHandle, request: CloudChatRequest, secret: String) -> Result<String, String> {
     let secret = secret.trim().to_string();
-    if secret.is_empty() {
+    let needs_key = provider_preset(&request.provider).map(|preset| preset.needs_key).unwrap_or(true);
+    if secret.is_empty() && needs_key {
         return Err("No key is stored for this provider.".into());
     }
     if request.provider == "compatible" && request.base_url.as_deref().unwrap_or("").trim().is_empty()
@@ -718,6 +761,23 @@ pub async fn chat(app: AppHandle, request: CloudChatRequest, secret: String) -> 
                 &request.request_id,
                 &client,
                 &compatible_chat_url(request.base_url.as_deref().unwrap_or("")),
+                &secret,
+                &model,
+                &system,
+                &history,
+                &request.message,
+                max_tokens,
+            )
+            .await
+        }
+        // The OpenAI-wire vendor presets (DeepSeek, Groq, OpenRouter, Ollama, …) all speak the
+        // compatible chat protocol at their own base url.
+        other if provider_preset(other).is_some_and(|preset| preset.protocol == "openai-compatible") => {
+            complete_openai_compatible(
+                &app,
+                &request.request_id,
+                &client,
+                &compatible_chat_url(&resolved_base_url(other, request.base_url.as_deref())),
                 &secret,
                 &model,
                 &system,
@@ -786,6 +846,29 @@ mod tests {
             redact_secret("Authorization Bearer sk-live-123 failed", "sk-live-123"),
             "Authorization Bearer ••• failed"
         );
+    }
+
+    #[test]
+    fn every_chat_preset_is_routable_from_the_desktop() {
+        // The same twelve ids src/chat/providers/presets.ts ships; a vendor missing here would
+        // make the desktop guide answer "Unknown provider" for a connection Settings accepted.
+        let ids: Vec<&str> = PROVIDER_PRESETS.iter().map(|(id, _)| *id).collect();
+        for id in [
+            "openai", "anthropic", "google", "openrouter", "deepseek", "groq", "together", "mistral", "xai", "zhipu",
+            "ollama", "lmstudio", "compatible",
+        ] {
+            assert!(ids.contains(&id), "missing preset {id}");
+        }
+        assert_eq!(ids.len(), 13);
+    }
+
+    #[test]
+    fn vendor_presets_resolve_their_own_base_url() {
+        assert_eq!(resolved_base_url("deepseek", None), "https://api.deepseek.com/v1");
+        assert_eq!(resolved_base_url("ollama", Some("https://ignored.example/v1")), "http://localhost:11434/v1");
+        // `compatible` has no url of its own: the one the user typed wins.
+        assert_eq!(resolved_base_url("compatible", Some(" https://gw.local/v1 ")), "https://gw.local/v1");
+        assert_eq!(resolved_base_url("nonsense", Some("https://x/v1")), "https://x/v1");
     }
 
     #[test]

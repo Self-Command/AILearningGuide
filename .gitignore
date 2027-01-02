@@ -27,3 +27,13 @@ models/**/__pycache__/
 
 # Sandbox spike runner (local Playwright install + per-browser results); not part of the app.
 .spike-run/
+
+# Production acceptance run output (uploaded as workflow artifacts instead).
+playwright-report/
+e2e-output/
+e2e-outputs-*/
+test-results/
+
+# Local visual-QA screenshots and helper scripts.
+artifacts/
+ailg-*.cjs

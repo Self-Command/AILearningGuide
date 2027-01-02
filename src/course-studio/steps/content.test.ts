@@ -87,6 +87,20 @@ describe("sectionReadabilityIssues", () => {
 });
 
 describe("runContent", () => {
+  it("propagates transport failures to the retry controller", async () => {
+    const config = deps([]);
+    config.model.doGenerate = async () => { throw new Error("network unavailable"); };
+    await expect(runContent(freshState(), config, { mode: "standard", sectionHeading: "What it is" }))
+      .rejects.toThrow("network unavailable");
+  });
+
+  it.each(["TODO", "   ", "## Extra section\n\nUnexpected body"])("rejects invalid section body %j", async (body) => {
+    const state = freshState();
+    const result = await runContent(state, deps([jsonReply(body)]), { mode: "standard", sectionHeading: "What it is" });
+    expect(result.ok).toBe(false);
+    expect(state.sections.standard["What it is"]).toBeUndefined();
+  });
+
   it("repairs a readability failure once and keeps the repaired text", async () => {
     const state = freshState();
     const prompts: string[] = [];
@@ -120,6 +134,18 @@ describe("runContent", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.issues.some((issue) => /22-word sentence/.test(issue.message))).toBe(true);
     expect(state.sections.simple["What it is"]).toBeUndefined();
+  });
+
+  it("repairs on the second round when the first correction still misses the band", async () => {
+    const state = freshState();
+    const result = await runContent(
+      state,
+      deps([jsonReply(badSection), jsonReply(badSection), jsonReply(simpleGood)]),
+      { mode: "simple", sectionHeading: "What it is" },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.repairRounds).toBe(2);
+    expect(state.sections.simple["What it is"]).toBe(simpleGood);
   });
 
   it("passes standard text that carries no markers", async () => {
@@ -160,9 +186,11 @@ describe("runAllContent", () => {
         // text, so the long sentence's opening words identify the same section. The heading is
         // searched without its quotes because JSON serialisation escapes them.
         const heading =
-          headings.find((item) => promptText.includes(item)) ??
+          promptText.match(/Section heading: \\*"([^"\\]+)/)?.[1] ??
           (promptText.includes("keeps going and going") ? "What it is" : undefined);
-        const mentioned = (["standard", "plain", "simple"] as const).find((item) => promptText.includes(`in ${item} mode`));
+        const mentioned = (["standard", "plain", "simple"] as const).find((item) =>
+          promptText.includes(`lesson in ${item} mode`),
+        );
         if (mentioned) lastMode = mentioned;
         call += 1;
         const bad = lastMode === "simple" && heading === "What it is";

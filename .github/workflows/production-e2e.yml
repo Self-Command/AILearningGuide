@@ -1,0 +1,117 @@
+name: Production acceptance
+
+# Builds the real production bundle, serves it, and drives a headless Chromium through the
+# learner's journey with a real model key. Every milestone is screenshotted and uploaded as an
+# artifact so the run can be reviewed as evidence, not just as a green check.
+#
+# The key lives in the repository secret `ZHIPU_API_KEY`; it is passed to the browser session
+# through the environment and never written to a file, a log, or the repository.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  accept:
+    name: Build, serve, and drive the real UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the production bundle
+        run: npm run build
+
+      - name: Resolve the Zhipu model from the live models API
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ZHIPU_API_KEY" ]; then
+            echo "::error::ZHIPU_API_KEY is not configured; refusing to skip production acceptance."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --retry 3 --retry-all-errors --retry-delay 2 \
+            "https://open.bigmodel.cn/api/paas/v4/models" \
+            -H "Authorization: Bearer $ZHIPU_API_KEY" \
+            --output "$RUNNER_TEMP/zhipu-models.json"
+          model="$(
+            MODEL_RESPONSE="$RUNNER_TEMP/zhipu-models.json" node <<'NODE'
+          const fs = require("node:fs");
+          const payload = JSON.parse(fs.readFileSync(process.env.MODEL_RESPONSE, "utf8"));
+          const entries = Array.isArray(payload?.data) ? payload.data : [];
+          const ids = entries
+            .map((entry) => (typeof entry === "string" ? entry : entry?.id))
+            .filter(Boolean);
+          const selected = "glm-5.4";
+          if (!ids.includes(selected)) {
+            console.error(`glm-5.4 is not available. Live model ids: ${ids.join(", ")}`);
+            process.exit(1);
+          }
+          fs.writeFileSync(
+            `${process.env.RUNNER_TEMP}/model-verification.json`,
+            JSON.stringify({
+              provider: "zhipu",
+              source: "https://open.bigmodel.cn/api/paas/v4/models",
+              selected,
+              available: ids,
+            }, null, 2) + "\n",
+          );
+          process.stdout.write(selected);
+          NODE
+          )"
+          echo "E2E_MODEL=$model" >> "$GITHUB_ENV"
+          echo "Verified live Zhipu model: $model" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the production acceptance suite
+        env:
+          E2E_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          E2E_PROVIDER: zhipu
+        run: npx playwright test
+
+      - name: Preserve the live-model verification evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p e2e-output
+          if [ -f "$RUNNER_TEMP/model-verification.json" ]; then
+            cp "$RUNNER_TEMP/model-verification.json" e2e-output/model-verification.json
+          fi
+
+      - name: Upload the screenshots as acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acceptance-screenshots
+          path: e2e-output/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: warn
+          retention-days: 30

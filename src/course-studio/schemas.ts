@@ -62,6 +62,12 @@ export const SectionSchema = z
   })
   .strict();
 
+export const GeneratedSectionSchema = SectionSchema.extend({
+  markdown: z.string().trim().min(1)
+    .refine((body) => !/^(?:todo|tbd|fixme|placeholder|待补充|待填写|待生成|占位符|\.\.\.|…)[.!。！]?$/i.test(body), "Write a complete section body instead of a placeholder.")
+    .refine((body) => !/^\s*#{1,2}\s/m.test(body) && !/^---\s*\n/.test(body), "Omit the heading and frontmatter. Use ### for subheadings."),
+});
+
 export const CardInfoSchema = z
   .object({
     title: nonEmpty,

@@ -1,11 +1,11 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 // @ts-expect-error — untyped ESM script shared with `npm run check:readability`
-import { BANDS, measure } from "../../../scripts/readability.mjs";
+import { readabilityIssues } from "../../../scripts/lib/readability-core.mjs";
 import type { ExplanationMode, Issue } from "@app/lib/course-validator/types";
-import { SectionSchema } from "../schemas";
-import { generateStructured } from "../structured";
+import { GeneratedSectionSchema } from "../schemas";
+import { generateStructured, StructuredOutputError } from "../structured";
 import type { StructuredRung } from "../types";
-import { contentPrompt, repairPrompt } from "../prompts";
+import { contentPrompt, repairPrompt, type SectionPromptContext } from "../prompts";
 import { LESSON_HEADINGS, type OutlineLike } from "../lesson";
 
 /** A section-level failure: the lesson rule it breaks, plus the measured numbers a repair can act on. */
@@ -31,12 +31,38 @@ export interface ContentState {
   statuses?: Record<string, string>;
 }
 
-type Band = { gradeMin: number; gradeMax: number; sentenceLimit: number; sentenceMax: number; wpsMin?: number; wpsMax?: number };
+export interface ContentTarget {
+  mode: ExplanationMode;
+  sectionHeading: string;
+  /** Optional learner steer for this generation; stored by the Studio after the call succeeds. */
+  note?: string;
+}
 
-function bandFor(mode: ExplanationMode): Band {
-  const band = (BANDS as Record<string, Band>)[mode];
-  // Standard has no measured band in `readability.mjs`; it is never readability-gated.
-  return band ?? { gradeMin: -Infinity, gradeMax: Infinity, sentenceLimit: Infinity, sentenceMax: Infinity };
+/**
+ * Assemble the bounded context for one section. Plain and simple are grounded in the finished
+ * standard section for the same heading; every mode receives already-written neighbours for
+ * continuity. Unwritten neighbours are omitted, so a section can always be generated alone.
+ */
+export function sectionPromptContext(
+  state: Pick<ContentState, "sections">,
+  mode: ExplanationMode,
+  sectionHeading: string,
+  note?: string,
+): SectionPromptContext {
+  const index = LESSON_HEADINGS.indexOf(sectionHeading as (typeof LESSON_HEADINGS)[number]);
+  if (index < 0) return { note };
+  const neighbourHeadings = [LESSON_HEADINGS[index - 1], LESSON_HEADINGS[index + 1]].filter(Boolean);
+  const neighbours = neighbourHeadings.flatMap((heading) => {
+    const markdown = state.sections[mode]?.[heading] || state.sections.standard?.[heading];
+    return markdown ? [{ heading, markdown }] : [];
+  });
+  return {
+    ...(note?.trim() ? { note } : {}),
+    ...(mode !== "standard" && state.sections.standard?.[sectionHeading]
+      ? { reference: state.sections.standard[sectionHeading] }
+      : {}),
+    ...(neighbours.length > 0 ? { neighbours } : {}),
+  };
 }
 
 /**
@@ -48,56 +74,40 @@ function bandFor(mode: ExplanationMode): Band {
  * rules run once, on the finished course, in the pipeline's course-level gate.
  */
 export function sectionReadabilityIssues(text: string, mode: ExplanationMode, path = `content/${mode}.mdx`): SectionIssue[] {
-  const band = bandFor(mode);
-  if (!Number.isFinite(band.gradeMin)) return [];
-  const result = measure(text, band.sentenceLimit);
-  const issues: SectionIssue[] = [];
-  if (result.grade < band.gradeMin || result.grade > band.gradeMax) {
-    issues.push({
-      code: "lesson/readability",
-      path,
-      message: `reading grade ${result.grade.toFixed(1)} is outside ${band.gradeMin}–${band.gradeMax}`,
-    });
-  }
-  if (band.wpsMin !== undefined && band.wpsMax !== undefined) {
-    if (result.wordsPerSentence < band.wpsMin || result.wordsPerSentence > band.wpsMax) {
-      issues.push({
-        code: "lesson/readability",
-        path,
-        message: `${result.wordsPerSentence.toFixed(1)} words per sentence is outside ${band.wpsMin}–${band.wpsMax}`,
-      });
-    }
-  }
-  for (const sentence of result.longSentences) {
-    if (sentence.words > band.sentenceMax) {
-      issues.push({ code: "lesson/readability", path, message: `${sentence.words}-word sentence: ${sentence.text}` });
-    }
-  }
-  return issues;
+  // Standard has no measured band; it is never readability-gated.
+  return (readabilityIssues(text, mode) as { message: string }[]).map((issue) => ({ code: "lesson/readability", path, message: issue.message }));
 }
 
 /**
  * Write one section of one reading mode.
  *
  * The model is asked for the section through `generateStructured` (which repairs Zod failures on
- * its own). The reply is then run through the section-level readability gate; a failure gets ONE
- * repair round that quotes the measured numbers, and a second failure parks the section as
- * `needs-human` with the issues. Nothing is written to `state.sections` until a reply passes.
+ * its own). The reply is then run through the section-level readability gate; a failure gets up
+ * to TWO repair rounds that quote the measured numbers, and a failure after those parks the
+ * section as `needs-human` with the issues. Nothing is written to `state.sections` until a reply
+ * passes.
  */
 export async function runContent(
   state: ContentState,
   deps: ContentDeps,
-  { mode, sectionHeading }: { mode: ExplanationMode; sectionHeading: string },
+  { mode, sectionHeading, note }: ContentTarget,
 ): Promise<StepResult<string>> {
   if (!state.outline) return { ok: false, issues: [{ code: "lesson/headings", path: "content", message: "No outline to write from." }] };
-  const { system, prompt } = contentPrompt(state.outline, mode, sectionHeading);
+  if (!LESSON_HEADINGS.includes(sectionHeading as (typeof LESSON_HEADINGS)[number])) {
+    return {
+      ok: false,
+      issues: [{ code: "lesson/headings", path: `content/${mode}.mdx`, message: `"${sectionHeading}" is not a lesson heading.` }],
+    };
+  }
+  const context = sectionPromptContext(state, mode, sectionHeading, note);
+  const { system, prompt } = contentPrompt(state.outline, mode, sectionHeading, context);
   const key = `${mode}/${sectionHeading}`;
   let markdown: string;
   let repairRounds = 0;
   try {
     const first = await generateStructured({
       model: deps.model,
-      schema: SectionSchema,
+      schema: GeneratedSectionSchema,
       jsonSchema: deps.jsonSchemaFor(),
       system,
       prompt,
@@ -107,22 +117,26 @@ export async function runContent(
     markdown = first.value.markdown;
     repairRounds += first.repairRounds;
   } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") throw error;
-    const issues = (error as { issues?: Array<{ path: string; message: string }> }).issues ?? [];
+    if (!(error instanceof StructuredOutputError)) throw error;
+    if (state.statuses) state.statuses[key] = "needs-human";
+    const issues = error.issues;
     return {
       ok: false,
       issues: issues.map((issue) => ({ code: "lesson/headings", path: `content/${mode}.mdx`, message: `${issue.path}: ${issue.message}` })),
     };
   }
 
+  // Two repair rounds: the first reply from a model often misses the band by a wide margin,
+  // and one correction that quotes the measured numbers usually lands close but not inside it.
+  // Each round re-measures; a pass stops early. A third failure parks the section.
   let issues = sectionReadabilityIssues(markdown, mode);
-  if (issues.length > 0) {
+  for (let round = 0; round < 2 && issues.length > 0; round += 1) {
     repairRounds += 1;
     const repair = repairPrompt(markdown, issues.map((issue) => issue.message));
     try {
       const second = await generateStructured({
         model: deps.model,
-        schema: SectionSchema,
+        schema: GeneratedSectionSchema,
         jsonSchema: deps.jsonSchemaFor(),
         system: repair.system,
         prompt: repair.prompt,
@@ -133,8 +147,8 @@ export async function runContent(
       markdown = second.value.markdown;
       issues = sectionReadabilityIssues(markdown, mode);
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") throw error;
-      const failed = (error as { issues?: Array<{ path: string; message: string }> }).issues ?? [];
+      if (!(error instanceof StructuredOutputError)) throw error;
+      const failed = error.issues;
       issues = [...issues, ...failed.map((issue) => ({ code: "lesson/headings" as const, path: `content/${mode}.mdx`, message: `${issue.path}: ${issue.message}` }))];
     }
   }

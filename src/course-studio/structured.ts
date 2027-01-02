@@ -10,10 +10,22 @@ import type { ZodError, ZodType } from "zod";
  */
 export type StructuredRung = "strict" | "schema" | "json-object" | "none";
 
+/** Enough for a full lab (JSX + card info) with room for a repair's re-statement. */
+export const MAX_OUTPUT_TOKENS = 8_000;
+
 /** One Zod issue reduced to the form a repair prompt can quote: `path: message`. */
 export interface StructuredIssue {
   path: string;
   message: string;
+}
+
+/**
+ * GLM-5.x forces thinking on and defaults `reasoning_effort` to `max`, which burns output
+ * tokens and latency before a short section JSON is written. Structured course generation is a
+ * bounded writing task, so ask the vendor for the lowest supported effort on that model family.
+ */
+function reasoningOptions(model: LanguageModelV4): { reasoning?: "low" } {
+  return /^glm-5(?:[.-]|$)/i.test(model.modelId ?? "") ? { reasoning: "low" } : {};
 }
 
 export class StructuredOutputError extends Error {
@@ -121,11 +133,23 @@ export async function generateStructured<T>({
   maxRepair = 2,
   signal,
 }: GenerateStructuredOptions<T>): Promise<GenerateStructuredResult<T>> {
+  const truncated = {
+    issues: [{ path: "(root)", message: `The reply reached the ${MAX_OUTPUT_TOKENS} token limit. Return a shorter, complete JSON object with all required fields.` }],
+    truncated: true as const,
+  };
+  const parseReply = (text: string) => {
+    try {
+      return validate(parseJson(text), schema);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return { issues: [{ path: "(root)", message: "Return a single valid JSON object. Escape line breaks and quotes inside strings." }] };
+    }
+  };
   // The `none` rung has no schema channel, so the JSON Schema travels inside the prompt. Compute
   // the base ONCE so the first attempt and every repair prompt both carry it; for the other rungs
   // the base is the prompt unchanged.
   const base = rung === "none" ? withEmbeddedSchema(prompt, jsonSchema) : prompt;
-  const attempt = async (repairPrompt: string | null): Promise<{ value: T } | { issues: StructuredIssue[] }> => {
+  const attempt = async (repairPrompt: string | null): Promise<{ value: T } | { issues: StructuredIssue[]; truncated?: true }> => {
     if (signal?.aborted) {
       signal.throwIfAborted();
     }
@@ -137,9 +161,14 @@ export async function generateStructured<T>({
           prompt: repairPrompt ?? base,
           output: Output.object({ schema }),
           ...(rung === "strict" ? { providerOptions: { openai: { strictJsonSchema: true } } } : {}),
+          // A lab's JSX plus its card info runs to several thousand tokens; a vendor's default
+          // output cap truncates the JSON, which then fails to parse and burns the repair round.
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
           maxRetries: 0,
           abortSignal: signal,
+          ...reasoningOptions(model),
         });
+        if (result.finishReason === "length") return truncated;
         return { value: result.output as T };
       }
       const result = await generateText({
@@ -147,15 +176,17 @@ export async function generateStructured<T>({
         system,
         prompt: repairPrompt ?? base,
         ...(rung === "json-object" ? { output: Output.json() } : {}),
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
         maxRetries: 0,
         abortSignal: signal,
+        ...reasoningOptions(model),
       });
-      const parsed = rung === "json-object" ? parseViaOutputJson(result.output) : parseJson(result.text);
-      return validate(parsed, schema);
+      if (result.finishReason === "length") return truncated;
+      return rung === "json-object" ? validate(result.output, schema) : parseReply(result.text);
     } catch (error) {
       if (isAbort(error)) throw error;
       if (NoObjectGeneratedError.isInstance(error)) {
-        return validate(parseJson(error.text ?? ""), schema);
+        return error.finishReason === "length" ? truncated : parseReply(error.text ?? "");
       }
       throw error;
     }
@@ -166,19 +197,19 @@ export async function generateStructured<T>({
 
   let issues = first.issues;
   const history: StructuredIssue[][] = [issues];
+  // A length cut means the same prompt is still too large; one shorter retry is useful, while
+  // repeating it again just burns another full model call.
+  const repairLimit = first.truncated ? Math.min(maxRepair, 1) : maxRepair;
   let rounds = 0;
-  while (rounds < maxRepair) {
+  while (rounds < repairLimit) {
     rounds += 1;
     const next = await attempt(repairPromptFor(base, issues));
     if ("value" in next) return { value: next.value, repairRounds: rounds, rungUsed: rung };
     issues = next.issues;
     history.push(issues);
+    if (next.truncated) break;
   }
   throw new StructuredOutputError(history);
-}
-
-function parseViaOutputJson(output: unknown): unknown {
-  return output;
 }
 
 function validate<T>(parsed: unknown, schema: ZodType<T>): { value: T } | { issues: StructuredIssue[] } {

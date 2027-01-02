@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppendMessage, AssistantRuntime, ExternalStoreAdapter } from "@assistant-ui/react";
 import type { SpeechSynthesisAdapter } from "@assistant-ui/core";
 import { useExternalStoreRuntime } from "@assistant-ui/react";
@@ -8,6 +8,7 @@ import type { ChatRepository, ChatRequest, ChatStreamHandle, ChatTransport, Secr
 import type { ApprovalGate, ToolDefinition } from "@app/chat/tools/types";
 import { toolIsSelected } from "@app/chat/tools/registry";
 import { createCourseTools, type CourseToolDeps } from "@app/chat/tools/course";
+import { createCourseStudioTools, type CourseStudioStoreSlice } from "@app/chat/tools/course-studio-tools";
 import { createWebSearchTool } from "@app/chat/tools/web-search";
 import { createReadUrlTool } from "@app/chat/tools/read-url";
 import { toThreadMessageLike } from "./convert-message";
@@ -32,6 +33,8 @@ export interface ChatRuntimeDeps {
   /** Live accessor for the course tools' deps, called per request so `get_current_lab_state`
    *  reports the lab open at send time rather than the one open at mount. */
   courseToolDeps?: () => CourseToolDeps;
+  /** The course studio's store, read per request; absent = the studio tools are not offered. */
+  studioToolDeps?: () => CourseStudioStoreSlice;
   /** Live accessor for the web tools' deps (secret store + settings). The host supplies the
    *  platform's instances; the runtime itself imports nothing from the platform layer. */
   webToolDeps?: () => { secretStore: SecretStore; settings: Pick<SettingsSync, "getSetting"> };
@@ -77,6 +80,7 @@ function buildTools(deps: ChatRuntimeDeps): ToolDefinition[] {
     built.push(createWebSearchTool(web), createReadUrlTool(web));
   }
   if (deps.courseToolDeps) built.push(...createCourseTools(deps.courseToolDeps()));
+  if (deps.studioToolDeps) built.push(...createCourseStudioTools({ store: deps.studioToolDeps() }));
   return built.filter((tool) => toolIsSelected(tool.name, selection));
 }
 
@@ -364,10 +368,27 @@ export function buildChatAdapter(state: RunState): ExternalStoreAdapter<ChatMess
 /** assistant-ui runtime over the host's `ChatMessage[]`; the host owns the arrays, this owns the run. */
 export function useChatRuntime(deps: ChatRuntimeDeps): AssistantRuntime {
   const state = useRef<RunState>({ handle: null, deps, streamed: [], lastToolCallId: new Map() });
-  const approval = useApprovalGate(() => state.current.deps, state.current.lastToolCallId);
+  // A stable reader: an inline closure would be a new function every render, which rebuilds the
+  // gate below and, through `onApprovalGate`, re-renders the host without end (React #301).
+  const readDeps = useCallback(() => state.current.deps, []);
+  const approval = useApprovalGate(readDeps, state.current.lastToolCallId);
   // The host may pass its own gate; otherwise the runtime's gate is the one the transport sees.
   state.current.deps = { ...deps, approval: deps.approval ?? approval.gate };
-  deps.onApprovalGate?.(approval);
-  const adapter = useMemo(() => buildChatAdapter(state.current), []);
+  // Handing the handle to the host is a side effect, not part of rendering.
+  const onApprovalGate = deps.onApprovalGate;
+  useEffect(() => {
+    onApprovalGate?.(approval);
+  }, [approval, onApprovalGate]);
+  // assistant-ui's external-store runtime re-reads `messages` only when it is handed a NEW
+  // adapter object (it diffs by reference in its layout effect). Rebuilding on the host's
+ // message/isRunning change is what makes a sent message and its streamed reply appear; a
+  // build-once adapter left the thread showing its empty state forever.
+  const adapter = useMemo(
+    () => buildChatAdapter(state.current),
+    // `state.current.deps` is refreshed every render (above); these two fields are what the
+    // runtime needs to see change. eslint is told the deps are intentional.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deps.messages, deps.isRunning],
+  );
   return useExternalStoreRuntime<ChatMessage>(adapter);
 }

@@ -54144,3 +54144,17 @@ button.ps-col__name[aria-pressed="true"] {
     font-size: 0.64rem;
   }
 }
+
+.studio-lab__frame iframe,
+.user-lab iframe {
+  display: block;
+  width: 100%;
+  height: clamp(24rem, 65vh, 54rem);
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+.user-lab {
+  width: 100%;
+  min-width: 0;
+}

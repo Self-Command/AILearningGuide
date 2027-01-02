@@ -1,5 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { labSurfaceLabels } from "./lab-surface-labels.mjs";
+export { labSurfaceLabels };
 
 /**
  * Static discovery of the `LabSurface` cards each module renders.
@@ -16,34 +18,6 @@ import path from "node:path";
 
 /** The wrapper a Stage 6 export emits for `Explore.tsx`; the lab is imported as a raw string. */
 const LAB_SOURCE_IMPORT = /\blab\.source\.ts\?raw\b/;
-
-/** Finds the `>` that closes an opening JSX tag, ignoring braces and arrows. */
-function openingTagEnd(source, from) {
-  let depth = 0;
-  for (let index = from; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === "{") depth += 1;
-    else if (character === "}") depth -= 1;
-    else if (character === ">" && depth === 0 && source[index - 1] !== "=") return index;
-  }
-  return source.length;
-}
-
-/** Collects the literal `label` of every `<LabSurface>` in a source string. */
-export function labSurfaceLabels(source) {
-  const labels = [];
-  const dynamic = [];
-  const tag = "<LabSurface";
-
-  for (let index = source.indexOf(tag); index !== -1; index = source.indexOf(tag, index + tag.length)) {
-    const attributes = source.slice(index, openingTagEnd(source, index + tag.length));
-    const literal = attributes.match(/\blabel="((?:[^"\\]|\\.)*)"/)?.[1];
-    if (literal) labels.push(literal);
-    else if (/\blabel=/.test(attributes)) dynamic.push(attributes.slice(0, 80));
-  }
-
-  return { labels, dynamic };
-}
 
 /**
  * Resolves every module's card labels.

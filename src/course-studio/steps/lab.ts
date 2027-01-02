@@ -97,7 +97,10 @@ async function generateLab(
       system,
       prompt,
       rung: deps.rung,
-      maxRepair: 0,
+      // One schema repair inside the call: a model often writes a one-item list as a bare
+      // string (cardInfo.<card>.notice), which the schema repair fixes with the issue text.
+      // Rule and bundler failures are handled by the loop in `runLab`.
+      maxRepair: 1,
       signal: deps.signal,
     });
     return { ok: true, data: result.value };
@@ -136,7 +139,10 @@ export async function runLab(state: StudioState, deps: LabDeps): Promise<StepRes
 
   for (let round = 0; round <= LAB_REPAIR_ROUNDS; round += 1) {
     const issues = cardIssues(labPackage(outline.slug, lab.source, lab.cardInfo));
-    const bundled = await bundleJsx(lab.source);
+    if (!Object.keys(lab.cardInfo).length) {
+      issues.push({ code: "cards/missing", path: `${outline.slug}/Explore.tsx`, message: "Include at least one labelled LabSurface and its cardInfo entry." });
+    }
+    const bundled = await bundleJsx(lab.source, true);
     const bundlerError = "error" in bundled ? bundled.error : null;
     const code = "code" in bundled ? bundled.code : null;
 

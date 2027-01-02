@@ -11,9 +11,15 @@
 // Syllables are counted with a spelling heuristic, so treat a grade as ±0.5. Headings,
 // frontmatter and fenced code are skipped; each list item counts as its own sentence; a
 // number counts as one two-syllable word.
+//
+// The measure itself lives in ./lib/readability-core.mjs (imported by the browser bundle);
+// this file is the command-line report and the --check gate over every module.
+export { BANDS, measure, sentencesOf, syllables, wordsOf } from "./lib/readability-core.mjs";
+
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { BANDS, measure } from "./lib/readability-core.mjs";
 
 /**
  * Each measured mode's band (CONTENT_STYLE_GUIDE.md). Plain is written at a grade 8 to 10 reading
@@ -22,88 +28,12 @@ import path from "node:path";
  * longer than `sentenceMax` fails --check, as does an average outside `wpsMin` to `wpsMax` (Simple
  * only: below it the lesson reads as chopped-up fragments). Standard is not measured.
  */
-export const BANDS = {
-  simple: { gradeMin: 0, gradeMax: 7, sentenceLimit: 17, sentenceMax: 19, wpsMin: 11, wpsMax: 17 },
-  plain: { gradeMin: 8, gradeMax: 10, sentenceLimit: 30, sentenceMax: 35 },
-};
-
 function target({ gradeMin, gradeMax }) {
   return gradeMin > 0 ? `${gradeMin}–${gradeMax}` : `≤ ${gradeMax}`;
 }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const modulesRoot = path.join(root, "src", "modules");
-
-export function syllables(word) {
-  const w = word.toLowerCase().replace(/[^a-z]/g, "");
-  if (!w) return /\d/.test(word) ? 2 : 0;
-  if (w.length <= 3) return 1;
-  const trimmed = w
-    .replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, (m) => m.slice(0, 1))
-    .replace(/^y/, "");
-  const groups = trimmed.match(/[aeiouy]{1,2}/g);
-  return Math.max(1, groups ? groups.length : 1);
-}
-
-/** Lesson prose as a list of sentences, with markdown removed. */
-export function sentencesOf(source) {
-  const body = source
-    .replace(/^---\n[\s\S]*?\n---\n/, "")
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/^#{1,6} .*$/gm, "")
-    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "\n\n")
-    .replace(/^\s*\|.*\|\s*$/gm, (row) => (/^\s*\|[\s:|-]+\|\s*$/.test(row) ? "" : `\n\n${row.replace(/\|/g, ". ")}\n\n`))
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*_>]/g, "");
-  return body
-    .split(/\n\s*\n/)
-    .flatMap((block) =>
-      block
-        .replace(/\s+/g, " ")
-        .split(/(?<=[.!?])["”’)]?\s+(?=["“‘(]?[A-Z0-9])/)
-        .map((s) => s.trim())
-        .filter((s) => /[A-Za-z0-9]/.test(s)),
-    );
-}
-
-export function wordsOf(sentence) {
-  return sentence.split(/\s+/).map((w) => w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, "")).filter(Boolean);
-}
-
-export function measure(source, sentenceLimit = BANDS.plain.sentenceLimit) {
-  const sentences = sentencesOf(source);
-  let words = 0;
-  let syl = 0;
-  let complex = 0;
-  const long = new Map();
-  for (const sentence of sentences) {
-    for (const word of wordsOf(sentence)) {
-      const s = syllables(word);
-      words += 1;
-      syl += s;
-      if (s >= 3) {
-        complex += 1;
-        const key = word.toLowerCase();
-        long.set(key, (long.get(key) ?? 0) + 1);
-      }
-    }
-  }
-  const wps = words / Math.max(1, sentences.length);
-  const spw = syl / Math.max(1, words);
-  return {
-    grade: 0.39 * wps + 11.8 * spw - 15.59,
-    words,
-    sentences: sentences.length,
-    wordsPerSentence: wps,
-    complexShare: complex / Math.max(1, words),
-    longSentences: sentences
-      .map((text) => ({ text, words: wordsOf(text).length }))
-      .filter((s) => s.words > sentenceLimit)
-      .sort((a, b) => b.words - a.words),
-    longWords: [...long.entries()].sort((a, b) => b[1] - a[1]),
-  };
-}
 
 async function main() {
   const args = process.argv.slice(2);

@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { webProviderConfigStore, desktopProviderConfigStore, webSlotModels } from "./provider-config";
 import { useAppStore } from "@app/store/app-store";
-import type { ProviderConfig } from "@app/chat/types";
+import type { ProviderConfig, ProviderId } from "@app/chat/types";
 
-const config = (id: "openai" | "anthropic", overrides: Partial<ProviderConfig> = {}): ProviderConfig =>
+const config = (id: ProviderId, overrides: Partial<ProviderConfig> = {}): ProviderConfig =>
   ({ id, baseUrl: "https://api.example.com/v1", model: "m", enabled: true, ...overrides });
 
 describe("webProviderConfigStore", () => {
@@ -70,6 +70,22 @@ describe("webProviderConfigStore", () => {
   it("does nothing for a legacy provider of 'none'", async () => {
     localStorage.setItem("the-ai-guide", JSON.stringify({ state: { provider: "none", providerModel: "", providerBaseUrl: "" }, version: 4 }));
     expect(await webProviderConfigStore().list()).toEqual([]);
+  });
+
+  it("never treats a just-stored connection as legacy and wipes it", async () => {
+    // The Settings page sets the zustand `provider` and then writes the row; the pickers'
+    // subscription re-reads `list()` right after. That read must not see the new value as a
+    // pre-stage-3 leftover and clear the connection the learner just stored.
+    const store = webProviderConfigStore();
+    useAppStore.getState().setProvider("deepseek");
+    useAppStore.getState().setProviderModel("deepseek-chat");
+    await store.upsert(config("deepseek", { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" }));
+
+    const listed = await store.list();
+
+    expect(listed.map((c) => c.id)).toEqual(["deepseek"]);
+    expect(useAppStore.getState().provider).toBe("deepseek");
+    expect(useAppStore.getState().providerModel).toBe("deepseek-chat");
   });
 });
 

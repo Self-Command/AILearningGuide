@@ -1,8 +1,9 @@
-import type { ExplanationMode, Issue } from "@app/lib/course-validator/types";
+import type { ExplanationMode } from "@app/lib/course-validator/types";
 import { validateCourse } from "@app/lib/course-validator";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { Brief, PromptModule } from "./prompts";
-import { jsonSchemaFor } from "./schemas";
+import { GeneratedSectionSchema, jsonSchemaFor } from "./schemas";
+import { LESSON_HEADINGS } from "./lesson";
 import { runAllContent, runContent } from "./steps/content";
 import { runCheckpoint } from "./steps/checkpoint";
 import { runLab } from "./steps/lab";
@@ -14,6 +15,95 @@ import { StructuredOutputError } from "./structured";
 import type { StepResult, StudioIssue, StudioState, StudioStep } from "./types";
 
 export const STUDIO_STEPS: ReadonlyArray<StudioStep> = ["outline", "research", "content", "lab", "checkpoint"];
+export const SECTION_MODES = ["standard", "plain", "simple"] as const;
+
+export function isSectionModeComplete(state: StudioState, mode: ExplanationMode, heading: string): boolean {
+  return state.sectionProgress?.[`${mode}/${heading}`]?.status === "done"
+    && GeneratedSectionSchema.safeParse({ markdown: state.sections[mode]?.[heading] }).success;
+}
+
+export function isSectionComplete(state: StudioState, heading: string): boolean {
+  return SECTION_MODES.every((mode) => isSectionModeComplete(state, mode, heading));
+}
+
+export function isContentComplete(state: StudioState): boolean {
+  return LESSON_HEADINGS.every((heading) => isSectionComplete(state, heading));
+}
+
+/** Derives per-section progress from the stored bodies, for legacy drafts and whole-content runs. */
+function derivedSectionProgress(sections: StudioState["sections"]): NonNullable<StudioState["sectionProgress"]> {
+  const progress: NonNullable<StudioState["sectionProgress"]> = {};
+  for (const heading of LESSON_HEADINGS) {
+    for (const mode of SECTION_MODES) {
+      const markdown = sections[mode]?.[heading];
+      if (GeneratedSectionSchema.safeParse({ markdown }).success) {
+        progress[`${mode}/${heading}`] = { status: "done" };
+      }
+    }
+  }
+  return progress;
+}
+
+export function canValidateCourse(state: StudioState): boolean {
+  return (
+    Boolean(state.outline && state.confirmedA && state.statuses.research === "done") &&
+    STUDIO_STEPS.every((step) => state.statuses[step] === "done") &&
+    isContentComplete(state)
+  );
+}
+
+export function isCourseValidated(state: StudioState): boolean {
+  return state.confirmedB && state.issues.length === 0 && canValidateCourse(state);
+}
+
+export function recoverStudioDraft(state: StudioState): StudioState {
+  const statuses = { ...state.statuses };
+  for (const step of STUDIO_STEPS) {
+    if (statuses[step] === "running") statuses[step] = "idle";
+  }
+
+  let sectionProgress = state.sectionProgress;
+  if (!sectionProgress) {
+    sectionProgress = derivedSectionProgress(state.sections);
+  } else {
+    sectionProgress = { ...sectionProgress };
+    for (const [key, progress] of Object.entries(sectionProgress)) {
+      if (progress.status === "running") {
+        sectionProgress[key] = { ...progress, status: "idle" };
+      }
+      if (progress.status === "done") {
+        const [rawMode, ...headingParts] = key.split("/");
+        const mode = rawMode as ExplanationMode;
+        const heading = headingParts.join("/");
+        const knownMode = SECTION_MODES.includes(mode as (typeof SECTION_MODES)[number]);
+        if (!knownMode || !LESSON_HEADINGS.includes(heading as (typeof LESSON_HEADINGS)[number]) ||
+            !GeneratedSectionSchema.safeParse({ markdown: state.sections[mode]?.[heading] }).success) {
+          sectionProgress[key] = { status: "idle" };
+        }
+      }
+    }
+  }
+
+  const recovered = { ...state, statuses, sectionProgress };
+  if (statuses.content === "done" && !isContentComplete(recovered)) {
+    statuses.content = "idle";
+  }
+  return recovered.confirmedB && !isCourseValidated(recovered)
+    ? { ...recovered, confirmedB: false }
+    : recovered;
+}
+
+export function invalidateAfter(state: StudioState, step: StudioStep): StudioState {
+  const next = { ...state, confirmedB: false, statuses: { ...state.statuses } };
+  for (const later of STUDIO_STEPS.slice(STUDIO_STEPS.indexOf(step) + 1)) {
+    next.statuses[later] = "idle";
+    if (later === "research") next.references = [];
+    if (later === "content") next.sectionProgress = {};
+    if (later === "lab") delete next.lab;
+    if (later === "checkpoint") delete next.checkpoint;
+  }
+  return next;
+}
 
 /**
  * `runContent` writes into the `sections` object it is handed (`content.ts` assigns
@@ -137,11 +227,11 @@ export async function runStep(step: StudioStep, state: StudioState, deps: Studio
       const issues: StudioIssue[] = error.issues.map((issue) => ({ code: "studio/schema", path: issue.path, message: issue.message }));
       return { ...running, statuses: { ...running.statuses, [step]: "needs-human" }, issues };
     }
-    if (error instanceof Error && error.name === "AbortError") throw error;
+    if (deps.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
     return {
       ...running,
       statuses: { ...running.statuses, [step]: "error" },
-      issues: [{ code: "studio/schema", path: step, message: error instanceof Error ? error.message : String(error) }],
+      issues: [{ code: "studio/provider", path: step, message: error instanceof Error ? error.message : String(error) }],
     };
   }
   if (!result.ok) {
@@ -153,7 +243,7 @@ export async function runStep(step: StudioStep, state: StudioState, deps: Studio
 function applyData(step: StudioStep, state: StudioState, result: { ok: true; data: unknown; repairRounds?: number }): StudioState {
   const repairRounds = { ...state.provenance.repairRounds, [step]: result.repairRounds ?? state.provenance.repairRounds[step] };
   const provenance = { ...state.provenance, repairRounds, updatedAt: new Date().toISOString() };
-  const done = { ...state, statuses: { ...state.statuses, [step]: "done" as const }, provenance };
+  const done = invalidateAfter({ ...state, statuses: { ...state.statuses, [step]: "done" }, provenance }, step);
   const data = result.data as Record<string, unknown> | undefined;
   switch (step) {
     case "outline":
@@ -162,7 +252,7 @@ function applyData(step: StudioStep, state: StudioState, result: { ok: true; dat
       return { ...done, references: (data?.references ?? []) as StudioState["references"], step: "content" };
     case "content":
       // `state` is `running`, whose `sections` is already the copy the runner wrote into.
-      return { ...done, sections: state.sections, step: "lab" };
+      return { ...done, sections: state.sections, sectionProgress: derivedSectionProgress(state.sections), step: "lab" };
     case "lab":
       return data ? { ...done, lab: { source: data.source as string, cardInfo: data.cardInfo as never }, step: "checkpoint" } : { ...done, step: "checkpoint" };
     case "checkpoint":
@@ -189,18 +279,47 @@ export async function regenerate(
   state: StudioState,
   target: StudioStep | { mode: ExplanationMode; sectionHeading: string },
   deps: StudioDeps,
+  options: { note?: string } = {},
 ): Promise<StudioState> {
   if (typeof target === "string") return runStep(target, state, deps);
   if (!state.outline) throw new Error("Cannot regenerate a section without an outline.");
   const run = deps.runSection ?? runContent;
-  const working: StudioState = { ...state, sections: copySections(state) };
+  const working = { outline: state.outline, sections: copySections(state) };
   const result = await run(
     working,
     { model: deps.model, rung: deps.rung, signal: deps.signal, jsonSchemaFor: () => SECTION_JSON_SCHEMA },
-    target,
+    { ...target, ...(options.note?.trim() ? { note: options.note } : {}) },
   );
-  if (!result.ok) return { ...state, issues: result.issues };
-  return { ...state, sections: working.sections, issues: [] };
+  const key = `${target.mode}/${target.sectionHeading}`;
+  const updatedAt = new Date().toISOString();
+  const remaining = state.issues.filter((issue) => issue.path !== key);
+  if (!result.ok) {
+    const issues = result.issues.map((issue) => ({ ...issue, path: key }));
+    return {
+      ...state,
+      confirmedB: false,
+      issues: [...remaining, ...issues],
+      sectionProgress: {
+        ...state.sectionProgress,
+        [key]: { status: "needs-human", updatedAt, issues, error: issues[0]?.message },
+      },
+    };
+  }
+  const repairRounds = {
+    ...state.provenance.repairRounds,
+    content: state.provenance.repairRounds.content + (result.repairRounds ?? 0),
+  };
+  return {
+    ...invalidateAfter(state, "content"),
+    step: "content",
+    sections: working.sections,
+    issues: remaining,
+    sectionProgress: {
+      ...state.sectionProgress,
+      [key]: { status: "done", updatedAt, repairRounds: result.repairRounds ?? 0 },
+    },
+    provenance: { ...state.provenance, repairRounds, updatedAt },
+  };
 }
 
 export function isStructuredOutputError(error: unknown): error is StructuredOutputError {

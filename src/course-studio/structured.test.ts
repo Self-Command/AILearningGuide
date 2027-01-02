@@ -26,7 +26,7 @@ function scriptedModel(...turns: Array<string | Error>) {
       if (turn instanceof Error) throw turn;
       const result: LanguageModelV4GenerateResult = {
         content: [{ type: "text" as const, text: turn }],
-        finishReason: { unified: "stop" as const, raw: "stop" },
+        finishReason: turn === '{"cut":' ? { unified: "length", raw: "length" } : { unified: "stop", raw: "stop" },
         usage: {
           inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
           outputTokens: { total: 1, text: 1, reasoning: 0 },
@@ -62,6 +62,52 @@ describe("extractJsonBlock", () => {
 });
 
 describe("generateStructured", () => {
+  it.each(["none", "json-object", "schema"] as const)("repairs truncated JSON once on %s", async (rung) => {
+    const { model, calls } = scriptedModel('{"cut":', JSON.stringify(good));
+    const result = await generateStructured<Outline>({ ...deps({ rung, maxRepair: 1 }), model });
+    expect(result.value).toEqual(good);
+    expect(result.repairRounds).toBe(1);
+    expect(JSON.stringify(calls[1].prompt)).toMatch(/shorter/i);
+  });
+
+  it("reports malformed replies as schema issues without retrying transport failures", async () => {
+    const { model, calls } = scriptedModel("not JSON");
+    await expect(generateStructured({ ...deps({ rung: "json-object", maxRepair: 1 }), model }))
+      .rejects.toBeInstanceOf(StructuredOutputError);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("stops after one shorter retry when a reply is still truncated", async () => {
+    const { model, calls } = scriptedModel('{"cut":', '{"cut":', JSON.stringify(good));
+    await expect(generateStructured({ ...deps({ rung: "json-object" }), model }))
+      .rejects.toBeInstanceOf(StructuredOutputError);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("asks GLM-5 models for low reasoning effort", async () => {
+    const model = new MockLanguageModelV4({
+      provider: "zhipu",
+      modelId: "glm-5.4",
+      doGenerate: async () => ({
+        content: [{ type: "text" as const, text: JSON.stringify(good) }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+    });
+    await generateStructured({ ...deps({ rung: "json-object" }), model });
+    expect(model.doGenerateCalls[0]?.reasoning).toBe("low");
+  });
+
+  it("leaves non-GLM models at the provider default reasoning effort", async () => {
+    const { model } = scriptedModel(JSON.stringify(good));
+    await generateStructured({ ...deps({ rung: "json-object" }), model });
+    expect(model.doGenerateCalls[0]?.reasoning).toBeUndefined();
+  });
+
   it("returns the parsed object on the strict rung and reports the rung", async () => {
     const { model, calls } = scriptedModel(JSON.stringify(good));
     const result = await generateStructured<Outline>({ ...deps(), model });
