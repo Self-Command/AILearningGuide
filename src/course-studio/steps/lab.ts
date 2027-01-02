@@ -97,7 +97,10 @@ async function generateLab(
       system,
       prompt,
       rung: deps.rung,
-      maxRepair: 0,
+      // One schema repair inside the call: a model often writes a one-item list as a bare
+      // string (cardInfo.<card>.notice), which the schema repair fixes with the issue text.
+      // Rule and bundler failures are handled by the loop in `runLab`.
+      maxRepair: 1,
       signal: deps.signal,
     });
     return { ok: true, data: result.value };

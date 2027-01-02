@@ -223,7 +223,7 @@ export function labPrompt(outline: OutlineLike): PromptPair {
       "",
       'Return a JSON object { "source": string, "cardInfo": object }.',
       '- source: the full TSX source. It may import only from "react" and "@app/module-sdk". The default export is a React component that receives { state, setState, currentStep, mode, narrate } and renders the lab; keep state JSON-safe and store only controls in it.',
-      '- cardInfo: one entry per <LabSurface label="..."> you render, keyed by that exact label. Every entry has title, summary, whatYouSee (2+ bullets), howItWorks (2+ bullets), controls, notice, and limits with at least one bullet starting "In this lab: " and one starting "In general: ".',
+      '- cardInfo: one entry per <LabSurface label="..."> you render, keyed by that exact label. Field types are strict: title, summary and controls are strings; whatYouSee, howItWorks, notice and limits are ARRAYS of strings (never a single string), with whatYouSee and howItWorks holding 2+ bullets and limits holding at least one bullet starting "In this lab: " and one starting "In general: ".',
       "",
       "Compose the lab only from these module-sdk primitives (plus plain React elements):",
       SDK_PRIMITIVES.map((name) => `- ${name}`).join("\n"),
